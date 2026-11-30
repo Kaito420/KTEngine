@@ -550,4 +550,72 @@ void EvaluateDefaultProcedural3D(
     outARM = float3(ao, saturate(rough), saturate(metal));
 }
 
+// =====================================================================================
+// Plan A: Per-Pixel 3D Micro-Terrain Grain & Erosion Detail (Unity Terrain-style surface grit)
+// =====================================================================================
+float SampleMicroGrainScalar(float3 p, int seed)
+{
+    float n0 = GradientNoise3D(p.x, p.y, p.z, seed);
+    float n1 = GradientNoise3D(p.x * 2.17f + 13.5f, p.y * 2.17f + 7.3f, p.z * 2.17f + 29.1f, seed + 101);
+    float n2 = GradientNoise3D(p.x * 4.63f + 41.2f, p.y * 4.63f + 19.8f, p.z * 4.63f + 53.7f, seed + 202);
+    // Mix smooth FBM and crisp ridged grain
+    float fbm = (n0 * 0.55f + n1 * 0.30f + n2 * 0.15f) * 0.65f + 0.5f;
+    float ridge = 1.0f - abs(n1 * 1.35f);
+    return saturate(fbm * 0.72f + saturate(ridge) * 0.28f);
+}
+
+void EvaluateMicroTerrainGrain(
+    float3 pos3D,
+    float3 worldNormal,
+    float grainStrength,
+    float grainDensity,
+    float grainAnisotropy,
+    int seed,
+    out float3 outWorldNormal,
+    out float outAlbedoMod,
+    out float outRoughnessDelta)
+{
+    outWorldNormal = worldNormal;
+    outAlbedoMod = 1.0f;
+    outRoughnessDelta = 0.0f;
+
+    if (grainStrength > 0.001f)
+    {
+        float3 axisScale = float3(1.0f, 1.0f, 1.0f);
+        if (grainAnisotropy > 0.0f)
+        {
+            // Positive anisotropy: Horizontal strata / wind-ripple layering (compress Y = higher vertical frequency)
+            axisScale.y = 1.0f + grainAnisotropy * 3.5f;
+        }
+        else if (grainAnisotropy < 0.0f)
+        {
+            // Negative anisotropy: Vertical rain-erosion streaks along slopes (compress XZ = higher horizontal frequency)
+            float s = 1.0f + (-grainAnisotropy) * 3.0f;
+            axisScale.x = s;
+            axisScale.z = s;
+        }
+
+        float density = max(0.5f, grainDensity);
+        float3 p = pos3D * density * axisScale;
+
+        float eps = 0.035f;
+        float c0 = SampleMicroGrainScalar(p, seed);
+        float cx = SampleMicroGrainScalar(p + float3(eps, 0.0f, 0.0f), seed);
+        float cy = SampleMicroGrainScalar(p + float3(0.0f, eps, 0.0f), seed);
+        float cz = SampleMicroGrainScalar(p + float3(0.0f, 0.0f, eps), seed);
+
+        float3 grad = -float3(cx - c0, cy - c0, cz - c0) / eps;
+        // Project gradient onto surface tangent plane
+        float3 tangentGrad = grad - worldNormal * dot(grad, worldNormal);
+
+        // Boost micro-detail slightly on slopes for natural mountain/dune relief
+        float slopeFactor = 1.0f - saturate(abs(worldNormal.y));
+        float effectiveStrength = grainStrength * (0.32f + 0.18f * slopeFactor);
+
+        outWorldNormal = normalize(worldNormal + tangentGrad * effectiveStrength);
+        outAlbedoMod = 1.0f + (c0 - 0.5f) * saturate(grainStrength * 0.14f);
+        outRoughnessDelta = (0.5f - c0) * saturate(grainStrength * 0.16f);
+    }
+}
+
 #endif // _PROCEDURAL_COMMON_HLSL

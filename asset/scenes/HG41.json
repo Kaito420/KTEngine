@@ -18,9 +18,9 @@
                                     "ExecuteInEditor": true,
                                     "Transform": {
                                         "Position": {
-                                            "x": 0.13068127632141114,
-                                            "y": 0.30687856674194338,
-                                            "z": -2.891324520111084
+                                            "x": 0.0,
+                                            "y": 0.5,
+                                            "z": -3.0
                                         },
                                         "Scale": {
                                             "x": 1.0,
@@ -59,9 +59,9 @@
                                     "ExecuteInEditor": true,
                                     "Transform": {
                                         "Position": {
-                                            "x": 0.13068127632141114,
-                                            "y": 0.30687856674194338,
-                                            "z": -2.891324520111084
+                                            "x": 0.0,
+                                            "y": 0.5,
+                                            "z": -3.0
                                         },
                                         "Scale": {
                                             "x": 500.0,
@@ -497,7 +497,7 @@
                                 "Transform": {
                                     "Position": {
                                         "x": 0.0,
-                                        "y": -2.2100768089294435,
+                                        "y": 3.8072898387908937,
                                         "z": 0.0
                                     },
                                     "Scale": {
@@ -531,7 +531,7 @@
                                                 "Width": 10.0,
                                                 "Depth": 10.0,
                                                 "SegmentsX": 128,
-                                                "SegmentsZ": 126,
+                                                "SegmentsZ": 128,
                                                 "GeneratorMode": 2,
                                                 "DisplacementMapPath": "asset/texture/proc_texture_rockSurface.png",
                                                 "DisplacementScale": 3.0,
@@ -543,21 +543,47 @@
                                                 "DispOffsetX": 0.0,
                                                 "DispOffsetY": 0.0,
                                                 "NoiseType": 1,
-                                                "NoiseAmplitude": 1.4900000095367432,
-                                                "NoiseFrequency": 3.0,
-                                                "NoiseOctaves": 3,
-                                                "NoisePersistence": 0.47999998927116396,
-                                                "NoiseLacunarity": 2.359999895095825,
+                                                "NoiseAmplitude": 1.3200000524520875,
+                                                "NoiseFrequency": 2.5999999046325685,
+                                                "NoiseOctaves": 6,
+                                                "NoisePersistence": 0.5199999809265137,
+                                                "NoiseLacunarity": 2.0999999046325685,
                                                 "NoiseSeed": 600,
-                                                "TerraceSteps": 6.0,
+                                                "TerraceSteps": 7.0,
                                                 "UseIslandFalloff": false,
                                                 "FalloffStrength": 1.5,
                                                 "NormalMode": 0,
-                                                "NormalStrength": 1.0,
-                                                "UVMode": 2,
+                                                "NormalStrength": 1.649999976158142,
+                                                "UVMode": 0,
                                                 "UVQuadStep": 1.0,
                                                 "MeshUVTilingX": 1.0,
-                                                "MeshUVTilingY": 1.0
+                                                "MeshUVTilingY": 1.0,
+                                                "DetailMode": 3,
+                                                "DetailAmplitude": 0.02800000086426735,
+                                                "DetailFrequency": 18.0,
+                                                "DetailWindAngle": 32.0,
+                                                "DetailSlopeBias": 0.47999998927116396,
+                                                "MicroGrainStrength": 0.75,
+                                                "MicroGrainDensity": 26.0,
+                                                "MicroGrainAnisotropy": -0.3499999940395355,
+                                                "UseTerrainColorLayers": true,
+                                                "ColorLowValleyR": 0.06799040734767914,
+                                                "ColorLowValleyG": 0.14617937803268434,
+                                                "ColorLowValleyB": 0.0,
+                                                "ColorFlatBaseR": 0.3199999928474426,
+                                                "ColorFlatBaseG": 0.41999998688697817,
+                                                "ColorFlatBaseB": 0.25,
+                                                "ColorSteepSlopeR": 0.7607973217964172,
+                                                "ColorSteepSlopeG": 0.3803986608982086,
+                                                "ColorSteepSlopeB": 0.0,
+                                                "ColorHighPeakR": 0.8600000143051148,
+                                                "ColorHighPeakG": 0.8799999952316284,
+                                                "ColorHighPeakB": 0.9200000166893005,
+                                                "ColorHeightMin": 0.14000000059604646,
+                                                "ColorHeightMax": 1.6799999475479127,
+                                                "ColorSlopeStart": 0.0,
+                                                "ColorSlopeFull": 0.9900000095367432,
+                                                "ColorCavityStrength": 0.10000000149011612
                                             }
                                         }
                                     },
@@ -592,11 +618,11 @@
                                                 "ShadingModelID": 0,
                                                 "FlipU": false,
                                                 "FlipV": false,
-                                                "TexturePath": "asset/texture/proc_texture_rockSurface.png",
-                                                "NormalMapPath": "asset/texture/proc_texture_rockSurface_normal.png",
+                                                "TexturePath": "",
+                                                "NormalMapPath": "",
                                                 "MetallicMapPath": "",
                                                 "RoughnessMapPath": "",
-                                                "ARMMapPath": "asset/texture/proc_texture_rockSurface_arm.png",
+                                                "ARMMapPath": "",
                                                 "MappingMode": 0,
                                                 "UVTilingX": 1.0,
                                                 "UVTilingY": 1.0,

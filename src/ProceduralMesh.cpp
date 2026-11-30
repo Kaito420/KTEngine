@@ -330,10 +330,7 @@ float ProceduralMesh::EvaluateNoiseHeight(float u, float v) const {
 	return h * _noiseAmplitude;
 }
 
-float ProceduralMesh::EvaluateHeightAt(float normU, float normV, float localX, float localZ) const {
-	(void)localX;
-	(void)localZ;
-
+float ProceduralMesh::EvaluateMacroHeightOnly(float normU, float normV) const {
 	GeneratorMode mode = static_cast<GeneratorMode>(_generatorMode);
 	if (mode == GeneratorMode::FlatPlane) {
 		return 0.0f;
@@ -359,6 +356,90 @@ float ProceduralMesh::EvaluateHeightAt(float normU, float normV, float localX, f
 	return height;
 }
 
+float ProceduralMesh::EvaluateDetailLayer(float normU, float normV, float macroSlopeFactor) const {
+	DetailMode dMode = static_cast<DetailMode>(_detailMode);
+	if (dMode == DetailMode::None || std::fabs(_detailAmplitude) < 1e-6f) {
+		return 0.0f;
+	}
+
+	float freq = (std::max)(0.5f, _detailFrequency);
+	int seedBase = _noiseSeed + 7919;
+	float detailVal = 0.0f;
+
+	if (dMode == DetailMode::IsotropicGrit) {
+		// Multi-octave fine soil / grassland / rocky grit
+		float n0 = GradientNoise2D(normU * freq,        normV * freq,        seedBase) * 2.0f - 1.0f;
+		float n1 = GradientNoise2D(normU * freq * 2.1f, normV * freq * 2.1f, seedBase + 101) * 2.0f - 1.0f;
+		float n2 = GradientNoise2D(normU * freq * 4.3f, normV * freq * 4.3f, seedBase + 202) * 2.0f - 1.0f;
+		detailVal = n0 * 0.55f + n1 * 0.30f + n2 * 0.15f;
+	} else if (dMode == DetailMode::WindRipples) {
+		// Directional Desert / Sand Dune Wind Ripples with organic phase warp
+		float rad = _detailWindAngle * (3.1415926535f / 180.0f);
+		float dirU = std::cos(rad);
+		float dirV = std::sin(rad);
+		float crossU = -dirV;
+		float crossV =  dirU;
+
+		float along = normU * dirU + normV * dirV;
+		float across = normU * crossU + normV * crossV;
+
+		float warp = (GradientNoise2D(along * freq * 0.25f, across * freq * 0.18f, seedBase) - 0.5f) * 0.85f;
+		float phase = (along * freq + warp) * 6.283185307f;
+		// Asymmetric sharp-crest sand ripple profile
+		float s = std::sin(phase);
+		float ripple = 1.0f - std::fabs(s);
+		ripple = ripple * ripple * 2.0f - 0.85f;
+		float fineGrit = (GradientNoise2D(normU * freq * 2.5f, normV * freq * 2.5f, seedBase + 303) - 0.5f) * 0.35f;
+		detailVal = ripple * 0.8f + fineGrit;
+	} else if (dMode == DetailMode::SlopeErosion) {
+		// Mountain / Canyon Slope Erosion Ridges & gullies
+		float warpU = (GradientNoise2D(normU * freq * 0.45f, normV * freq * 0.45f, seedBase) - 0.5f) * 0.35f;
+		float warpV = (GradientNoise2D(normU * freq * 0.45f, normV * freq * 0.45f, seedBase + 55) - 0.5f) * 0.35f;
+
+		float r0 = 1.0f - std::fabs(GradientNoise2D((normU + warpU) * freq, (normV + warpV) * freq, seedBase + 111) * 2.0f - 1.0f);
+		float r1 = 1.0f - std::fabs(GradientNoise2D((normU - warpV) * freq * 2.2f, (normV + warpU) * freq * 2.2f, seedBase + 222) * 2.0f - 1.0f);
+		detailVal = (r0 * r0 * 0.65f + r1 * r1 * 0.35f) * 2.0f - 1.0f;
+	}
+
+	// Slope masking based on _detailSlopeBias (-1 = flat areas only, 0 = everywhere, +1 = steep slopes only)
+	float slopeMask = 1.0f;
+	float clampedSlope = std::clamp(macroSlopeFactor, 0.0f, 1.0f);
+	if (_detailSlopeBias > 0.01f) {
+		slopeMask = (1.0f - _detailSlopeBias) + _detailSlopeBias * std::pow(clampedSlope, 0.75f);
+	} else if (_detailSlopeBias < -0.01f) {
+		float flatBias = -_detailSlopeBias;
+		slopeMask = (1.0f - flatBias) + flatBias * (1.0f - std::pow(clampedSlope, 0.75f));
+	}
+
+	return detailVal * _detailAmplitude * slopeMask;
+}
+
+float ProceduralMesh::EvaluateHeightAt(float normU, float normV, float localX, float localZ) const {
+	(void)localX;
+	(void)localZ;
+
+	float macroH = EvaluateMacroHeightOnly(normU, normV);
+
+	DetailMode dMode = static_cast<DetailMode>(_detailMode);
+	if (dMode == DetailMode::None || std::fabs(_detailAmplitude) < 1e-6f) {
+		return macroH;
+	}
+
+	// Estimate local macro slope factor [0..1] for slope-aware detail modulation
+	float eps = 0.004f;
+	float hR = EvaluateMacroHeightOnly(std::clamp(normU + eps, 0.0f, 1.0f), normV);
+	float hL = EvaluateMacroHeightOnly(std::clamp(normU - eps, 0.0f, 1.0f), normV);
+	float hD = EvaluateMacroHeightOnly(normU, std::clamp(normV + eps, 0.0f, 1.0f));
+	float hU = EvaluateMacroHeightOnly(normU, std::clamp(normV - eps, 0.0f, 1.0f));
+
+	float dHdu = (hR - hL) / (2.0f * eps * (std::max)(0.1f, _width));
+	float dHdv = (hD - hU) / (2.0f * eps * (std::max)(0.1f, _depth));
+	float gradMag = std::sqrt(dHdu * dHdu + dHdv * dHdv);
+	float macroSlopeFactor = std::clamp(gradMag / (1.0f + gradMag), 0.0f, 1.0f);
+
+	return macroH + EvaluateDetailLayer(normU, normV, macroSlopeFactor);
+}
+
 void ProceduralMesh::RecalculateNormals() {
 	int vertsX = _segmentsX + 1;
 	int vertsZ = _segmentsZ + 1;
@@ -375,8 +456,15 @@ void ProceduralMesh::RecalculateNormals() {
 			return _vertices[static_cast<size_t>(cz) * vertsX + cx].position.y;
 		};
 
+		bool hasSubVertexDetail = (static_cast<DetailMode>(_detailMode) != DetailMode::None) && (std::fabs(_detailAmplitude) > 1e-6f);
+		float subEpsU = 0.35f / static_cast<float>((std::max)(1, _segmentsX));
+		float subEpsV = 0.35f / static_cast<float>((std::max)(1, _segmentsZ));
+
 		for (int iz = 0; iz < vertsZ; ++iz) {
+			float normV = static_cast<float>(iz) / static_cast<float>(_segmentsZ);
 			for (int ix = 0; ix < vertsX; ++ix) {
+				float normU = static_cast<float>(ix) / static_cast<float>(_segmentsX);
+
 				// Sobel 3x3 kernel across (ix, iz) where +ix = +X and -iz = +Z
 				float hTL = getH(ix - 1, iz - 1);
 				float hT  = getH(ix,     iz - 1);
@@ -389,6 +477,21 @@ void ProceduralMesh::RecalculateNormals() {
 
 				float dh_dx = ((hTR + 2.0f * hR + hBR) - (hTL + 2.0f * hL + hBL)) / (8.0f * stepX);
 				float dh_dz = ((hTL + 2.0f * hT + hTR) - (hBL + 2.0f * hB + hBR)) / (8.0f * stepZ);
+
+				// Sub-vertex analytical detail gradient sampling so high-frequency detail modes produce crisp normal relief
+				if (hasSubVertexDetail) {
+					float macroGrad = std::sqrt(dh_dx * dh_dx + dh_dz * dh_dz);
+					float slopeFactor = std::clamp(macroGrad / (1.0f + macroGrad), 0.0f, 1.0f);
+					float dR = EvaluateDetailLayer(std::clamp(normU + subEpsU, 0.0f, 1.0f), normV, slopeFactor);
+					float dL = EvaluateDetailLayer(std::clamp(normU - subEpsU, 0.0f, 1.0f), normV, slopeFactor);
+					float dT = EvaluateDetailLayer(normU, std::clamp(normV - subEpsV, 0.0f, 1.0f), slopeFactor);
+					float dB = EvaluateDetailLayer(normU, std::clamp(normV + subEpsV, 0.0f, 1.0f), slopeFactor);
+
+					float subDx = (dR - dL) / (2.0f * subEpsU * _width);
+					float subDz = (dT - dB) / (2.0f * subEpsV * _depth);
+					dh_dx += subDx * 0.65f;
+					dh_dz += subDz * 0.65f;
+				}
 
 				KTVECTOR3 n(-dh_dx * strength, 1.0f, -dh_dz * strength);
 				if (n.MagnitudeSqr() > 1e-10f) {
@@ -439,6 +542,89 @@ void ProceduralMesh::RecalculateNormals() {
 	}
 }
 
+void ProceduralMesh::EvaluateTerrainVertexColors() {
+	int vertsX = _segmentsX + 1;
+	int vertsZ = _segmentsZ + 1;
+	if (static_cast<int>(_vertices.size()) != vertsX * vertsZ) return;
+
+	if (!_useTerrainColorLayers) {
+		for (auto& v : _vertices) {
+			v.color = XMFLOAT4(1.0f, 1.0f, 1.0f, 1.0f);
+		}
+		return;
+	}
+
+	auto getH = [&](int ix, int iz) -> float {
+		int cx = std::clamp(ix, 0, vertsX - 1);
+		int cz = std::clamp(iz, 0, vertsZ - 1);
+		return _vertices[static_cast<size_t>(cz) * vertsX + cx].position.y;
+	};
+
+	auto smoothstep01 = [](float edge0, float edge1, float x) -> float {
+		float denom = (std::max)(1e-5f, edge1 - edge0);
+		float t = std::clamp((x - edge0) / denom, 0.0f, 1.0f);
+		return t * t * (3.0f - 2.0f * t);
+	};
+
+	auto lerpColor = [](const XMFLOAT3& a, const XMFLOAT3& b, float t) -> XMFLOAT3 {
+		return XMFLOAT3(
+			a.x + (b.x - a.x) * t,
+			a.y + (b.y - a.y) * t,
+			a.z + (b.z - a.z) * t
+		);
+	};
+
+	float hSpan = (std::max)(0.01f, _colorHeightMax - _colorHeightMin);
+	float midH  = _colorHeightMin + hSpan * 0.35f;
+
+	for (int iz = 0; iz < vertsZ; ++iz) {
+		for (int ix = 0; ix < vertsX; ++ix) {
+			Vertex& v = _vertices[static_cast<size_t>(iz) * vertsX + ix];
+			float h = v.position.y;
+
+			// 1. Elevation blending: Low Valley -> Flat Base -> High Peak
+			float lowToBase = smoothstep01(_colorHeightMin, midH, h);
+			float baseToHigh = smoothstep01(midH, _colorHeightMax, h);
+
+			XMFLOAT3 col = lerpColor(_colorLowValley, _colorFlatBase, lowToBase);
+			col = lerpColor(col, _colorHighPeak, baseToHigh);
+
+			// 2. Slope blending: Steep slopes reveal rock / cliff / talus layer
+			float slope = std::clamp(1.0f - std::fabs(v.normal.y), 0.0f, 1.0f);
+			float slopeBlend = smoothstep01(_colorSlopeStart, (std::max)(_colorSlopeStart + 0.01f, _colorSlopeFull), slope);
+			col = lerpColor(col, _colorSteepSlope, slopeBlend);
+
+			// 3. Local Curvature / Cavity shading (Concave gullies darken toward valley color, convex ridges brighten slightly)
+			if (std::fabs(_colorCavityStrength) > 1e-4f) {
+				float avgNeighbors = 0.25f * (getH(ix - 1, iz) + getH(ix + 1, iz) + getH(ix, iz - 1) + getH(ix, iz + 1));
+				float laplacian = h - avgNeighbors; // > 0 on ridge crests, < 0 in concave gullies
+				float stepScale = (std::max)(0.01f, (_width / static_cast<float>(_segmentsX) + _depth / static_cast<float>(_segmentsZ)) * 0.5f);
+				float normCurv = std::clamp((laplacian / stepScale) * 4.0f, -1.0f, 1.0f) * _colorCavityStrength;
+
+				if (normCurv < 0.0f) {
+					float gullyT = std::clamp(-normCurv, 0.0f, 0.75f);
+					col = lerpColor(col, _colorLowValley, gullyT * 0.55f);
+					col.x *= (1.0f - gullyT * 0.28f);
+					col.y *= (1.0f - gullyT * 0.28f);
+					col.z *= (1.0f - gullyT * 0.28f);
+				} else {
+					float ridgeT = std::clamp(normCurv, 0.0f, 0.65f);
+					col.x = (std::min)(1.0f, col.x * (1.0f + ridgeT * 0.18f));
+					col.y = (std::min)(1.0f, col.y * (1.0f + ridgeT * 0.18f));
+					col.z = (std::min)(1.0f, col.z * (1.0f + ridgeT * 0.18f));
+				}
+			}
+
+			v.color = XMFLOAT4(
+				std::clamp(col.x, 0.0f, 1.0f),
+				std::clamp(col.y, 0.0f, 1.0f),
+				std::clamp(col.z, 0.0f, 1.0f),
+				1.0f
+			);
+		}
+	}
+}
+
 void ProceduralMesh::UploadBuffersToGPU() {
 	if (!Renderer::GetDeviceDX12() || _vertices.empty() || _indices.empty()) {
 		return;
@@ -467,8 +653,8 @@ void ProceduralMesh::UploadBuffersToGPU() {
 }
 
 void ProceduralMesh::RebuildMesh() {
-	_segmentsX = std::clamp(_segmentsX, 1, 256);
-	_segmentsZ = std::clamp(_segmentsZ, 1, 256);
+	_segmentsX = std::clamp(_segmentsX, 1, 512);
+	_segmentsZ = std::clamp(_segmentsZ, 1, 512);
 	_width     = (std::max)(0.05f, _width);
 	_depth     = (std::max)(0.05f, _depth);
 
@@ -547,6 +733,7 @@ void ProceduralMesh::RebuildMesh() {
 	}
 
 	RecalculateNormals();
+	EvaluateTerrainVertexColors();
 	OnPostGenerateVertices(_vertices, vertsX, vertsZ);
 	UploadBuffersToGPU();
 
@@ -692,6 +879,14 @@ void ProceduralMesh::Render() const {
 		material.HasRoughnessMap = 0;
 	}
 
+	// Pass Plan A (Per-Pixel 3D Micro-Grain) and Plan C (Terrain Vertex Color Enable) via material.Emission
+	material.Emission = {
+		_microGrainStrength,
+		_microGrainDensity,
+		_microGrainAnisotropy,
+		_useTerrainColorLayers ? 1.0f : 0.0f
+	};
+
 	Renderer::SetConstant(3, &material, sizeof(material));
 
 	if (tex) {
@@ -713,37 +908,137 @@ void ProceduralMesh::Render() const {
 void ProceduralMesh::ShowUI() {
 	bool dirty = false;
 
-	ImGui::TextColored(ImVec4(0.45f, 0.88f, 1.0f, 1.0f), "Procedural Mesh / Field Generator");
+	ImGui::TextColored(ImVec4(0.45f, 0.88f, 1.0f, 1.0f), "Procedural Mesh / Universal Terrain Generator");
 	ImGui::Text("Vertices: %d | Triangles: %d", (int)_vertices.size(), (int)(_indices.size() / 3));
 
-	// Quick Presets
-	ImGui::Text("Quick Presets:");
+	// 1-Click Biome & Field Presets (Plan A + Plan B + Plan C)
+	ImGui::TextColored(ImVec4(0.98f, 0.88f, 0.45f, 1.0f), "1-Click Field & Biome Presets:");
 	if (ImGui::SmallButton("Flat Plane")) {
 		_generatorMode = static_cast<int>(GeneratorMode::FlatPlane);
+		_detailMode    = static_cast<int>(DetailMode::None);
+		_microGrainStrength = 0.0f;
+		_useTerrainColorLayers = false;
 		dirty = true;
 	}
 	ImGui::SameLine();
-	if (ImGui::SmallButton("Perlin Hills")) {
-		_generatorMode = static_cast<int>(GeneratorMode::ProceduralNoise);
-		_noiseType = static_cast<int>(NoiseType::PerlinFBM);
-		_noiseAmplitude = 0.35f;
-		_noiseFrequency = 3.0f;
+	if (ImGui::SmallButton("Grassland Plains")) {
+		_generatorMode      = static_cast<int>(GeneratorMode::ProceduralNoise);
+		_noiseType          = static_cast<int>(NoiseType::PerlinFBM);
+		_noiseAmplitude     = 0.14f;
+		_noiseFrequency     = 1.8f;
+		_noiseOctaves       = 4;
+		_noisePersistence   = 0.45f;
+		_noiseLacunarity    = 2.0f;
+		_detailMode         = static_cast<int>(DetailMode::IsotropicGrit);
+		_detailAmplitude    = 0.012f;
+		_detailFrequency    = 22.0f;
+		_detailSlopeBias    = 0.0f;
+		_normalMode         = 0;
+		_normalStrength     = 1.35f;
+		_microGrainStrength   = 0.45f;
+		_microGrainDensity    = 28.0f;
+		_microGrainAnisotropy = 0.0f;
+		_useTerrainColorLayers = true;
+		_colorLowValley     = { 0.22f, 0.30f, 0.15f };
+		_colorFlatBase      = { 0.35f, 0.50f, 0.23f };
+		_colorSteepSlope    = { 0.44f, 0.38f, 0.29f };
+		_colorHighPeak      = { 0.48f, 0.56f, 0.28f };
+		_colorHeightMin     = -0.15f;
+		_colorHeightMax     = 0.18f;
+		_colorSlopeStart    = 0.15f;
+		_colorSlopeFull     = 0.42f;
+		_colorCavityStrength = 0.30f;
 		dirty = true;
 	}
 	ImGui::SameLine();
-	if (ImGui::SmallButton("Ridged Peaks")) {
-		_generatorMode = static_cast<int>(GeneratorMode::ProceduralNoise);
-		_noiseType = static_cast<int>(NoiseType::RidgedMountains);
-		_noiseAmplitude = 0.55f;
-		_noiseFrequency = 2.5f;
+	if (ImGui::SmallButton("Desert Dunes")) {
+		_generatorMode      = static_cast<int>(GeneratorMode::ProceduralNoise);
+		_noiseType          = static_cast<int>(NoiseType::RidgedMountains);
+		_noiseAmplitude     = 0.28f;
+		_noiseFrequency     = 2.0f;
+		_noiseOctaves       = 3;
+		_noisePersistence   = 0.38f;
+		_noiseLacunarity    = 1.9f;
+		_detailMode         = static_cast<int>(DetailMode::WindRipples);
+		_detailAmplitude    = 0.015f;
+		_detailFrequency    = 26.0f;
+		_detailWindAngle    = 32.0f;
+		_detailSlopeBias    = -0.25f;
+		_normalMode         = 0;
+		_normalStrength     = 1.45f;
+		_microGrainStrength   = 0.50f;
+		_microGrainDensity    = 36.0f;
+		_microGrainAnisotropy = 0.65f;
+		_useTerrainColorLayers = true;
+		_colorLowValley     = { 0.64f, 0.50f, 0.33f };
+		_colorFlatBase      = { 0.82f, 0.69f, 0.46f };
+		_colorSteepSlope    = { 0.72f, 0.57f, 0.38f };
+		_colorHighPeak      = { 0.91f, 0.80f, 0.58f };
+		_colorHeightMin     = -0.05f;
+		_colorHeightMax     = 0.28f;
+		_colorSlopeStart    = 0.20f;
+		_colorSlopeFull     = 0.55f;
+		_colorCavityStrength = 0.25f;
+		dirty = true;
+	}
+	if (ImGui::SmallButton("Alpine Mountains")) {
+		_generatorMode      = static_cast<int>(GeneratorMode::ProceduralNoise);
+		_noiseType          = static_cast<int>(NoiseType::RidgedMountains);
+		_noiseAmplitude     = 0.60f;
+		_noiseFrequency     = 2.6f;
+		_noiseOctaves       = 6;
+		_noisePersistence   = 0.52f;
+		_noiseLacunarity    = 2.1f;
+		_detailMode         = static_cast<int>(DetailMode::SlopeErosion);
+		_detailAmplitude    = 0.028f;
+		_detailFrequency    = 18.0f;
+		_detailSlopeBias    = 0.55f;
+		_normalMode         = 0;
+		_normalStrength     = 1.65f;
+		_microGrainStrength   = 0.75f;
+		_microGrainDensity    = 26.0f;
+		_microGrainAnisotropy = -0.35f;
+		_useTerrainColorLayers = true;
+		_colorLowValley     = { 0.22f, 0.29f, 0.18f };
+		_colorFlatBase      = { 0.32f, 0.42f, 0.25f };
+		_colorSteepSlope    = { 0.38f, 0.37f, 0.36f };
+		_colorHighPeak      = { 0.86f, 0.88f, 0.92f };
+		_colorHeightMin     = 0.0f;
+		_colorHeightMax     = 0.52f;
+		_colorSlopeStart    = 0.14f;
+		_colorSlopeFull     = 0.44f;
+		_colorCavityStrength = 0.45f;
 		dirty = true;
 	}
 	ImGui::SameLine();
-	if (ImGui::SmallButton("Terraced")) {
-		_generatorMode = static_cast<int>(GeneratorMode::ProceduralNoise);
-		_noiseType = static_cast<int>(NoiseType::TerracedField);
-		_noiseAmplitude = 0.45f;
-		_terraceSteps = 6.0f;
+	if (ImGui::SmallButton("Deep Canyon / Valley")) {
+		_generatorMode      = static_cast<int>(GeneratorMode::ProceduralNoise);
+		_noiseType          = static_cast<int>(NoiseType::TerracedField);
+		_noiseAmplitude     = 0.52f;
+		_noiseFrequency     = 2.2f;
+		_noiseOctaves       = 5;
+		_noisePersistence   = 0.50f;
+		_noiseLacunarity    = 2.05f;
+		_terraceSteps       = 7.0f;
+		_detailMode         = static_cast<int>(DetailMode::SlopeErosion);
+		_detailAmplitude    = 0.024f;
+		_detailFrequency    = 20.0f;
+		_detailSlopeBias    = 0.65f;
+		_normalMode         = 0;
+		_normalStrength     = 1.75f;
+		_microGrainStrength   = 0.80f;
+		_microGrainDensity    = 24.0f;
+		_microGrainAnisotropy = 0.75f; // Horizontal strata layers
+		_useTerrainColorLayers = true;
+		_colorLowValley     = { 0.36f, 0.22f, 0.15f };
+		_colorFlatBase      = { 0.62f, 0.37f, 0.23f };
+		_colorSteepSlope    = { 0.48f, 0.26f, 0.17f };
+		_colorHighPeak      = { 0.76f, 0.52f, 0.34f };
+		_colorHeightMin     = 0.0f;
+		_colorHeightMax     = 0.48f;
+		_colorSlopeStart    = 0.12f;
+		_colorSlopeFull     = 0.38f;
+		_colorCavityStrength = 0.50f;
 		dirty = true;
 	}
 
@@ -756,14 +1051,14 @@ void ProceduralMesh::ShowUI() {
 		dirty = true;
 	}
 	int segs[2] = { _segmentsX, _segmentsZ };
-	if (ImGui::SliderInt2("Subdivisions (X, Z)", segs, 1, 200)) {
-		_segmentsX = std::clamp(segs[0], 1, 256);
-		_segmentsZ = std::clamp(segs[1], 1, 256);
+	if (ImGui::SliderInt2("Subdivisions (X, Z)", segs, 1, 512)) {
+		_segmentsX = std::clamp(segs[0], 1, 512);
+		_segmentsZ = std::clamp(segs[1], 1, 512);
 		dirty = true;
 	}
 
 	ImGui::Separator();
-	ImGui::TextColored(ImVec4(0.65f, 0.85f, 1.0f, 1.0f), "Normals & UV Mapping (For Rock Normal Map):");
+	ImGui::TextColored(ImVec4(0.65f, 0.85f, 1.0f, 1.0f), "Normals & UV Mapping:");
 	const char* normalModes[] = {
 		"Smooth Sobel 8-Neighbor (Terrain Best)",
 		"Area-Weighted Triangle Normals",
@@ -796,6 +1091,7 @@ void ProceduralMesh::ShowUI() {
 	}
 
 	ImGui::Separator();
+	ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.75f, 1.0f), "Layer 1: Macro Terrain Shape (Base Height):");
 	const char* genModes[] = {
 		"Flat Plane (Default)",
 		"Displacement Map (PNG / Texture)",
@@ -897,6 +1193,58 @@ void ProceduralMesh::ShowUI() {
 		if (ImGui::Checkbox("Apply Island Edge Falloff", &_useIslandFalloff)) dirty = true;
 		if (_useIslandFalloff) {
 			if (ImGui::SliderFloat("Falloff Curve", &_falloffStrength, 0.2f, 5.0f, "%.2f")) dirty = true;
+		}
+	}
+
+	// Plan B: Layer 2 - Secondary Surface Detail Layer (Mesh + Sub-Vertex Analytical Normal)
+	ImGui::Separator();
+	ImGui::TextColored(ImVec4(0.95f, 0.78f, 0.42f, 1.0f), "Layer 2: Secondary Surface Detail (Mesh & Normal Relief):");
+	const char* detailModes[] = {
+		"None (Macro Shape Only)",
+		"Isotropic Soil / Grassland Grit (Plains & Hills)",
+		"Directional Wind Ripples (Desert & Sand Dunes)",
+		"Slope Erosion Ridges & Gullies (Mountains & Canyons)"
+	};
+	if (ImGui::Combo("Detail Mode", &_detailMode, detailModes, IM_ARRAYSIZE(detailModes))) {
+		dirty = true;
+	}
+	if (_detailMode != static_cast<int>(DetailMode::None)) {
+		if (ImGui::SliderFloat("Detail Amplitude", &_detailAmplitude, 0.0f, 0.25f, "%.4f")) dirty = true;
+		if (ImGui::SliderFloat("Detail Frequency", &_detailFrequency, 1.0f, 80.0f, "%.1f")) dirty = true;
+		if (_detailMode == static_cast<int>(DetailMode::WindRipples)) {
+			if (ImGui::SliderFloat("Wind Ripple Angle", &_detailWindAngle, -180.0f, 180.0f, "%.1f deg")) dirty = true;
+		}
+		if (ImGui::SliderFloat("Slope Mask Bias (-1:Flat .. +1:Slope)", &_detailSlopeBias, -1.0f, 1.0f, "%.2f")) dirty = true;
+	}
+
+	// Plan A: Layer 3 - Shader Per-Pixel 3D Micro-Surface Grain Bump
+	ImGui::Separator();
+	ImGui::TextColored(ImVec4(0.55f, 0.90f, 1.0f, 1.0f), "Layer 3: Per-Pixel 3D Micro-Grain Bump (Shader Fine Texture):");
+	ImGui::SliderFloat("Micro-Grain Strength", &_microGrainStrength, 0.0f, 2.0f, "%.2f");
+	if (_microGrainStrength > 0.001f) {
+		ImGui::SliderFloat("Micro-Grain Density", &_microGrainDensity, 2.0f, 120.0f, "%.1f");
+		ImGui::SliderFloat("Anisotropy (-1:Erosion .. 0:Grit .. +1:Strata)", &_microGrainAnisotropy, -1.0f, 1.0f, "%.2f");
+	}
+
+	// Plan C: Layer 4 - Customizable 4-Layer Terrain Vertex Coloring
+	ImGui::Separator();
+	ImGui::TextColored(ImVec4(0.75f, 0.95f, 0.55f, 1.0f), "Layer 4: Terrain Color Layers (Height / Slope / Cavity):");
+	if (ImGui::Checkbox("Use Terrain Color Layers", &_useTerrainColorLayers)) {
+		dirty = true;
+	}
+	if (_useTerrainColorLayers) {
+		if (ImGui::ColorEdit3("Low / Valley Color", &_colorLowValley.x)) dirty = true;
+		if (ImGui::ColorEdit3("Flat Base Color", &_colorFlatBase.x)) dirty = true;
+		if (ImGui::ColorEdit3("Steep Slope Color", &_colorSteepSlope.x)) dirty = true;
+		if (ImGui::ColorEdit3("High Peak Color", &_colorHighPeak.x)) dirty = true;
+		if (ImGui::DragFloatRange2("Elevation Range (Min / Max)", &_colorHeightMin, &_colorHeightMax, 0.01f, -50.0f, 50.0f, "Min: %.2f", "Max: %.2f")) {
+			dirty = true;
+		}
+		if (ImGui::DragFloatRange2("Slope Transition (Start / Full)", &_colorSlopeStart, &_colorSlopeFull, 0.01f, 0.0f, 1.0f, "Start: %.2f", "Full: %.2f")) {
+			dirty = true;
+		}
+		if (ImGui::SliderFloat("Gully Cavity Contrast", &_colorCavityStrength, 0.0f, 1.5f, "%.2f")) {
+			dirty = true;
 		}
 	}
 

@@ -38,6 +38,13 @@ public:
 		SineWaveRipples   = 3
 	};
 
+	enum class DetailMode : int {
+		None          = 0,
+		IsotropicGrit = 1, // Fine soil/grassland surface irregularities
+		WindRipples   = 2, // Directional sand dune / desert wind ripples
+		SlopeErosion  = 3  // Steep slope water/talus erosion ridges
+	};
+
 protected:
 	// Base Grid / Plane Dimensions
 	float _width     = 1.0f;
@@ -84,6 +91,30 @@ protected:
 	float    _uvQuadStep   = 1.0f; // Quads per UV repeat in Per-Quad mode (1.0 = 1 tile per quad)
 	XMFLOAT2 _meshUvTiling = { 1.0f, 1.0f };
 
+	// Plan B: Secondary Surface Detail Layer (Mesh-level fine terrain relief + analytical sub-vertex normal)
+	int   _detailMode      = static_cast<int>(DetailMode::None);
+	float _detailAmplitude = 0.025f;
+	float _detailFrequency = 18.0f;
+	float _detailWindAngle = 35.0f; // Degrees for directional wind ripples
+	float _detailSlopeBias = 0.0f;  // -1 = prefer flat plains, 0 = uniform, +1 = prefer steep slopes
+
+	// Plan A: Shader-level Per-Pixel 3D Micro-Surface Grain Bump (Evaluated in GeometryPS.hlsl)
+	float _microGrainStrength   = 0.45f; // 0 = off, 0.3..1.5 = fine terrain micro-grain bump
+	float _microGrainDensity    = 24.0f; // Spatial frequency in local/world space
+	float _microGrainAnisotropy = 0.0f;  // -1 = vertical erosion, 0 = isotropic grit/sand, +1 = horizontal strata/ripples
+
+	// Plan C: Customizable 4-Layer Terrain Vertex Coloring (Height / Slope / Cavity)
+	bool     _useTerrainColorLayers = false;
+	XMFLOAT3 _colorLowValley        = { 0.24f, 0.22f, 0.18f }; // Valley / Lowland / Wet Sand
+	XMFLOAT3 _colorFlatBase         = { 0.34f, 0.46f, 0.24f }; // Plains / Grass / Dry Sand
+	XMFLOAT3 _colorSteepSlope       = { 0.42f, 0.39f, 0.35f }; // Cliff / Rock / Exposed Talus
+	XMFLOAT3 _colorHighPeak         = { 0.82f, 0.83f, 0.85f }; // Alpine Peak / Snow / Ridge Crest
+	float    _colorHeightMin        = -0.25f;
+	float    _colorHeightMax        = 0.45f;
+	float    _colorSlopeStart       = 0.12f;
+	float    _colorSlopeFull        = 0.48f;
+	float    _colorCavityStrength   = 0.35f;
+
 	// CPU Mesh Data (Shared with ColliderMesh)
 	std::vector<Vertex>       _vertices;
 	std::vector<unsigned int> _indices;
@@ -99,7 +130,10 @@ protected:
 	float SampleDisplacementBilinear(float u, float v) const;
 	float SampleDisplacementFiltered(float u, float v) const;
 	float EvaluateNoiseHeight(float u, float v) const;
+	float EvaluateMacroHeightOnly(float normU, float normV) const;
+	float EvaluateDetailLayer(float normU, float normV, float macroSlopeFactor) const;
 	void RecalculateNormals();
+	void EvaluateTerrainVertexColors();
 	void UploadBuffersToGPU();
 
 	// Virtual extension hooks for derived Procedural Field classes
@@ -174,6 +208,34 @@ public:
 			ar(cereal::make_nvp("MeshUVTilingX", _meshUvTiling.x));
 			ar(cereal::make_nvp("MeshUVTilingY", _meshUvTiling.y));
 		} catch (...) {}
+		try { ar(cereal::make_nvp("DetailMode", _detailMode)); } catch (...) {}
+		try { ar(cereal::make_nvp("DetailAmplitude", _detailAmplitude)); } catch (...) {}
+		try { ar(cereal::make_nvp("DetailFrequency", _detailFrequency)); } catch (...) {}
+		try { ar(cereal::make_nvp("DetailWindAngle", _detailWindAngle)); } catch (...) {}
+		try { ar(cereal::make_nvp("DetailSlopeBias", _detailSlopeBias)); } catch (...) {}
+		try { ar(cereal::make_nvp("MicroGrainStrength", _microGrainStrength)); } catch (...) {}
+		try { ar(cereal::make_nvp("MicroGrainDensity", _microGrainDensity)); } catch (...) {}
+		try { ar(cereal::make_nvp("MicroGrainAnisotropy", _microGrainAnisotropy)); } catch (...) {}
+		try { ar(cereal::make_nvp("UseTerrainColorLayers", _useTerrainColorLayers)); } catch (...) {}
+		try {
+			ar(cereal::make_nvp("ColorLowValleyR", _colorLowValley.x));
+			ar(cereal::make_nvp("ColorLowValleyG", _colorLowValley.y));
+			ar(cereal::make_nvp("ColorLowValleyB", _colorLowValley.z));
+			ar(cereal::make_nvp("ColorFlatBaseR", _colorFlatBase.x));
+			ar(cereal::make_nvp("ColorFlatBaseG", _colorFlatBase.y));
+			ar(cereal::make_nvp("ColorFlatBaseB", _colorFlatBase.z));
+			ar(cereal::make_nvp("ColorSteepSlopeR", _colorSteepSlope.x));
+			ar(cereal::make_nvp("ColorSteepSlopeG", _colorSteepSlope.y));
+			ar(cereal::make_nvp("ColorSteepSlopeB", _colorSteepSlope.z));
+			ar(cereal::make_nvp("ColorHighPeakR", _colorHighPeak.x));
+			ar(cereal::make_nvp("ColorHighPeakG", _colorHighPeak.y));
+			ar(cereal::make_nvp("ColorHighPeakB", _colorHighPeak.z));
+		} catch (...) {}
+		try { ar(cereal::make_nvp("ColorHeightMin", _colorHeightMin)); } catch (...) {}
+		try { ar(cereal::make_nvp("ColorHeightMax", _colorHeightMax)); } catch (...) {}
+		try { ar(cereal::make_nvp("ColorSlopeStart", _colorSlopeStart)); } catch (...) {}
+		try { ar(cereal::make_nvp("ColorSlopeFull", _colorSlopeFull)); } catch (...) {}
+		try { ar(cereal::make_nvp("ColorCavityStrength", _colorCavityStrength)); } catch (...) {}
 	}
 };
 
