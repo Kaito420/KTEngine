@@ -621,6 +621,12 @@ namespace RendererDX12 {
         // Depth of Field ポストプロセスシェーダーのプリロード
         ShaderManager::Instance().LoadPixelShader("DepthOfField", "shader/DepthOfFieldPS.cso");
 
+        // ProceduralMesh (Field) 用シェーダーのプリロード
+        ShaderManager::Instance().LoadVertexShader("FieldVS", "shader/FieldVS.cso");
+        ShaderManager::Instance().LoadPixelShader("FieldPS", "shader/FieldPS.cso");
+        ShaderManager::Instance().LoadVertexShader("Field", "shader/FieldVS.cso");
+        ShaderManager::Instance().LoadPixelShader("Field", "shader/FieldPS.cso");
+
         // WaterField 用シェーダーのプリロード
         ShaderManager::Instance().LoadVertexShader("WaterVS", "shader/WaterVS.cso");
         ShaderManager::Instance().LoadPixelShader("WaterPS", "shader/WaterPS.cso");

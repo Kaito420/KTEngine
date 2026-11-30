@@ -20,7 +20,14 @@ static void RegisterStemMapping(std::map<std::string, std::vector<std::string>>&
     }
 }
 
+static bool IsCustomGeometryVertexShaderID(const std::string& vsId) {
+    return (vsId == "Field" || vsId == "FieldVS");
+}
+
 static bool IsCustomGeometryPixelShaderID(const std::string& psId) {
+    if (psId == "Field" || psId == "FieldPS") {
+        return true;
+    }
     if (psId.empty() || psId == "Geometry" || psId == "DirectionalLight" ||
         psId == "VertexDirectionalLightingPS" || psId == "UnlitTexture" ||
         psId == "UnlitTexturePS" || psId == "UnlitColor" || psId == "UnlitColorPS" ||
@@ -31,6 +38,12 @@ static bool IsCustomGeometryPixelShaderID(const std::string& psId) {
         return true;
     }
     return false;
+}
+
+static bool IsGBufferPassShaderPair(const std::string& vsId, const std::string& psId) {
+    return (vsId == "Geometry" || psId == "Geometry" ||
+            IsCustomGeometryVertexShaderID(vsId) ||
+            IsCustomGeometryPixelShaderID(psId));
 }
 
 void ShaderManager::LoadVertexShader(const std::string& id, const char* fileName) {
@@ -228,9 +241,11 @@ ID3D12PipelineState* ShaderManager::GetPipelineState(
     std::string actualVsId = vsId;
     std::string actualPsId = psId;
 
-    // ジオメトリパス中かつ不透明オブジェクトの場合、VSはGeometry固定、PSはカスタムG-Buffer PS指定があればそれを使用
+    // ジオメトリパス中かつ不透明オブジェクトの場合、VSはGeometry(またはFieldVS)、PSはカスタムG-Buffer PS(FieldPS/Proc_*)指定があればそれを使用
     if (Renderer::IsGeometryPass() && blendMode == 0) {
-        actualVsId = "Geometry";
+        if (!IsCustomGeometryVertexShaderID(vsId)) {
+            actualVsId = "Geometry";
+        }
         if (!IsCustomGeometryPixelShaderID(psId)) {
             actualPsId = "Geometry";
         }
@@ -327,7 +342,7 @@ ID3D12PipelineState* ShaderManager::GetPipelineState(
     }
     psoDesc.BlendState.AlphaToCoverageEnable = FALSE;
     
-    if (actualVsId == "Geometry" || actualPsId == "Geometry") {
+    if (IsGBufferPassShaderPair(actualVsId, actualPsId)) {
         psoDesc.BlendState.IndependentBlendEnable = TRUE;
         for (int i = 0; i < 6; i++) {
             psoDesc.BlendState.RenderTarget[i] = rtBlend;
@@ -359,7 +374,7 @@ ID3D12PipelineState* ShaderManager::GetPipelineState(
     // プリミティブトポロジとレンダーターゲット設定
     psoDesc.PrimitiveTopologyType = topologyType;
     
-    if (actualVsId == "Geometry" || actualPsId == "Geometry") {
+    if (IsGBufferPassShaderPair(actualVsId, actualPsId)) {
         psoDesc.NumRenderTargets = 4;
         psoDesc.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;       // Color
         psoDesc.RTVFormats[1] = DXGI_FORMAT_R16G16B16A16_FLOAT;  // Normal

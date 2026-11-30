@@ -24,10 +24,10 @@ PS_IN main(VS_IN input)
     float invSqZ = 1.0f / max(1e-8f, dot(axisZ, axisZ));
     float3 worldNormal = normalize(localN.x * (axisX * invSqX) + localN.y * (axisY * invSqY) + localN.z * (axisZ * invSqZ));
 
-    // Pass hardware-interpolated Vertex Color (input.Diffuse.rgb) in the .w components
-    output.WorldPosition = float4(mul(position, World).xyz, input.Diffuse.r);
-    output.Normal        = float4(worldNormal,              input.Diffuse.g);
-    output.Diffuse       = float4(position.xyz,             input.Diffuse.b);
+    // Pack local-space position in Diffuse.xyz and local-space normal in (WorldPosition.w, Normal.w, Diffuse.w)
+    output.WorldPosition = float4(mul(position, World).xyz, localN.x);
+    output.Normal        = float4(worldNormal,              localN.y);
+    output.Diffuse       = float4(position.xyz,             localN.z);
     
     float2 uv = input.TexCoord;
     if (Material.FlipU != 0)

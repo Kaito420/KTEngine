@@ -832,11 +832,13 @@ void ProceduralMesh::Render() const {
 
 	auto shaderComp = _owner->GetComponent<Shader>();
 	{
-		std::string vsId = "VertexDirectionalLightingVS";
-		std::string psId = "VertexDirectionalLightingPS";
+		std::string vsId = "FieldVS";
+		std::string psId = "FieldPS";
 		if (shaderComp) {
-			vsId = shaderComp->GetVertexShaderID();
-			psId = shaderComp->GetPixelShaderID();
+			const std::string& customPs = shaderComp->GetPixelShaderID();
+			if (customPs.size() >= 4 && _strnicmp(customPs.c_str(), "Proc", 4) == 0) {
+				psId = customPs;
+			}
 		}
 		ID3D12PipelineState* pso = ShaderManager::Instance().GetPipelineState(
 			vsId, psId, 0,
