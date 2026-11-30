@@ -1173,6 +1173,96 @@
                                 "ParentID": -1
                             }
                         }
+                    },
+                    {
+                        "polymorphic_id": 1073741824,
+                        "ptr_wrapper": {
+                            "id": 2147483684,
+                            "data": {
+                                "ID": 13,
+                                "Name": "WaterField",
+                                "Active": true,
+                                "ExecuteInEditor": false,
+                                "Transform": {
+                                    "Position": {
+                                        "x": 0.0,
+                                        "y": 4.620027542114258,
+                                        "z": 0.0
+                                    },
+                                    "Scale": {
+                                        "x": 1.0,
+                                        "y": 1.0,
+                                        "z": 1.0
+                                    },
+                                    "Rotation": {
+                                        "x": 0.0,
+                                        "y": 0.0,
+                                        "z": -0.0
+                                    },
+                                    "Quaternion": {
+                                        "x": -0.0,
+                                        "y": 0.0,
+                                        "z": -0.0,
+                                        "w": 1.0
+                                    }
+                                },
+                                "Components": [
+                                    {
+                                        "polymorphic_id": 2147483664,
+                                        "polymorphic_name": "WaterField",
+                                        "ptr_wrapper": {
+                                            "id": 2147483685,
+                                            "data": {
+                                                "value0": {
+                                                    "Active": true,
+                                                    "ExecuteInEditor": true
+                                                },
+                                                "Width": 10.0,
+                                                "Depth": 10.0,
+                                                "SegmentsX": 96,
+                                                "SegmentsZ": 96,
+                                                "UVTilingX": 4.0,
+                                                "UVTilingY": 4.0,
+                                                "WaveMode": 3,
+                                                "WaveAmplitude": 0.04500000178813934,
+                                                "WaveFrequency": 1.600000023841858,
+                                                "WaveSpeed": 1.399999976158142,
+                                                "WaveSteepness": 0.4000000059604645,
+                                                "WindDirectionDeg": 2.4000000953674318,
+                                                "AnimateInEditor": true,
+                                                "RippleDensity": 9.5,
+                                                "RippleStrength": 0.47999998927116396,
+                                                "FlowNoiseSpeed": 0.699999988079071,
+                                                "ShallowColorR": 0.20000000298023225,
+                                                "ShallowColorG": 0.8199999928474426,
+                                                "ShallowColorB": 0.7200000286102295,
+                                                "DeepColorR": 0.05000000074505806,
+                                                "DeepColorG": 0.2800000011920929,
+                                                "DeepColorB": 0.4399999976158142,
+                                                "SkyHorizonColorR": 0.75,
+                                                "SkyHorizonColorG": 0.8600000143051148,
+                                                "SkyHorizonColorB": 0.9800000190734863,
+                                                "BaseOpacity": 0.6600000262260437,
+                                                "FresnelPower": 4.199999809265137,
+                                                "SkyReflectionStrength": 0.8500000238418579,
+                                                "SunSpecularIntensity": 1.899999976158142,
+                                                "WaterRoughness": 0.05999999865889549,
+                                                "SubsurfaceStrength": 0.550000011920929,
+                                                "FoamThreshold": 0.6200000047683716,
+                                                "FoamStrength": 0.6000000238418579,
+                                                "FoamPatternScale": 1.7999999523162842,
+                                                "UseScreenSpaceShoreline": true,
+                                                "SyncWithProceduralTerrain": true,
+                                                "ShoreFadeDistance": 0.25,
+                                                "ShoreFoamWidth": 0.5,
+                                                "WriteDepth": true
+                                            }
+                                        }
+                                    }
+                                ],
+                                "ParentID": -1
+                            }
+                        }
                     }
                 ],
                 "PostProcessSettings": {

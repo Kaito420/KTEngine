@@ -99,6 +99,7 @@ CEREAL_REGISTER_POLYMORPHIC_RELATION(GameObject, FadeObject);
 #include "Wave.h"
 #include "FractalGenerator.h"
 #include "ProceduralMesh.h"
+#include "WaterField.h"
 
 //=====ゲーム用に作成したコンポーネント=====
 #include "BlockSpawner.h"
@@ -171,6 +172,9 @@ CEREAL_REGISTER_POLYMORPHIC_RELATION(Component, FractalGenerator);
 
 CEREAL_REGISTER_TYPE(ProceduralMesh);
 CEREAL_REGISTER_POLYMORPHIC_RELATION(Component, ProceduralMesh);
+
+CEREAL_REGISTER_TYPE(WaterField);
+CEREAL_REGISTER_POLYMORPHIC_RELATION(Component, WaterField);
 
 //=====ゲーム用に作成したコンポーネント=====
 CEREAL_REGISTER_TYPE(BlockSpawner);

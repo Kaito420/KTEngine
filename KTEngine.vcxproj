@@ -88,6 +88,7 @@
     <ClCompile Include="src\Texture.cpp" />
     <ClCompile Include="src\TitleManager.cpp" />
     <ClCompile Include="src\Wave.cpp" />
+    <ClCompile Include="src\WaterField.cpp" />
     <ClCompile Include="src\PostProcessSystem.cpp" />
     <ClCompile Include="src\Profiler.cpp" />
     <ClCompile Include="src\ProceduralTextureEditor.cpp" />
@@ -164,6 +165,7 @@
     <ClInclude Include="src\Texture.h" />
     <ClInclude Include="src\TitleManager.h" />
     <ClInclude Include="src\Wave.h" />
+    <ClInclude Include="src\WaterField.h" />
     <ClInclude Include="src\PostProcessSystem.h" />
     <ClInclude Include="src\Profiler.h" />
     <ClInclude Include="src\ProceduralTextureEditor.h" />
@@ -334,6 +336,20 @@
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
     </FxCompile>
     <FxCompile Include="shader\BloomCompositePS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Development|x64'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Pixel</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Pixel</ShaderType>
+    </FxCompile>
+    <FxCompile Include="shader\WaterVS.hlsl">
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Development|x64'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">Vertex</ShaderType>
+      <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">Vertex</ShaderType>
+    </FxCompile>
+    <FxCompile Include="shader\WaterPS.hlsl">
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Release|x64'">Pixel</ShaderType>
       <ShaderType Condition="'$(Configuration)|$(Platform)'=='Development|x64'">Pixel</ShaderType>

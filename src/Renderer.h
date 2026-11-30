@@ -179,6 +179,7 @@ namespace RendererDX12 {
     void ApplyPostProcess();
     void* GetGBufferSRV(int bufferIndex, bool isGame);
     void* GetTextureSRV(const TEXTURE* texture);
+    void BindCurrentGBufferPositionSRV(int slot);
     void* GetShadowMapSRV();
     bool IsShadowPass();
     void SetShadowPass(bool enable);
@@ -303,6 +304,7 @@ namespace Renderer {
     void ApplyPostProcess();
     void* GetGBufferSRV(int bufferIndex, bool isGame);
     void* GetTextureSRV(const TEXTURE* texture);
+    void BindCurrentGBufferPositionSRV(int slot);
 }
 
 struct ID3D12Device;

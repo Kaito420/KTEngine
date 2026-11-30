@@ -1,4 +1,4 @@
-﻿//=====================================================================================
+//=====================================================================================
 // Scene.h
 // Author:Kaito Aoki
 // Date:2025/07/04
@@ -46,6 +46,7 @@ public:
 	virtual void RenderButton();
 
 	virtual PhysicsSystem* GetPhysicsSystem() { return _physicsSystem; }
+	const std::list<std::shared_ptr<GameObject>>& GetGameObjects() const { return _gameObjects; }
 	std::shared_ptr<GameObject> GetSelectedGameObject();
 	int GetSelectedObjId() const { return _selectedObjId; }
 	void SetSelectedObjId(int id) { _selectedObjId = id; }

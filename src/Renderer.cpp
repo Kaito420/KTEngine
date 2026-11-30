@@ -227,6 +227,10 @@ namespace Renderer {
     void* GetTextureSRV(const TEXTURE* texture) {
         return RendererDX12::GetTextureSRV(texture);
     }
+
+    void BindCurrentGBufferPositionSRV(int slot) {
+        RendererDX12::BindCurrentGBufferPositionSRV(slot);
+    }
 }
 
 TEXTURE::~TEXTURE() {

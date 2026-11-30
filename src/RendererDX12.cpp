@@ -621,6 +621,12 @@ namespace RendererDX12 {
         // Depth of Field ポストプロセスシェーダーのプリロード
         ShaderManager::Instance().LoadPixelShader("DepthOfField", "shader/DepthOfFieldPS.cso");
 
+        // WaterField 用シェーダーのプリロード
+        ShaderManager::Instance().LoadVertexShader("WaterVS", "shader/WaterVS.cso");
+        ShaderManager::Instance().LoadPixelShader("WaterPS", "shader/WaterPS.cso");
+        ShaderManager::Instance().LoadVertexShader("Water", "shader/WaterVS.cso");
+        ShaderManager::Instance().LoadPixelShader("Water", "shader/WaterPS.cso");
+
         // 全画面矩形用頂点データの作成
         {
             Vertex vertices[] = {
@@ -890,7 +896,7 @@ namespace RendererDX12 {
                 const float clearColors[4][4] = {
                     { 0.1f, 0.1f, 0.1f, 1.0f },
                     { 0.0f, 0.0f, 0.0f, 1.0f },
-                    { 0.0f, 0.0f, 0.0f, 1.0f },
+                    { 0.0f, 0.0f, 0.0f, 0.0f },
                     { 1.0f, 0.5f, 0.0f, 1.0f } // R:AO=1.0f, G:Roughness=0.5f, B:Metallic=0.0f, A:ShadingModel=1.0f
                 };
                 for (int i = 0; i < 4; i++) {
@@ -958,7 +964,7 @@ namespace RendererDX12 {
                 const float clearColors[4][4] = {
                     { 0.15f, 0.15f, 0.15f, 1.0f },
                     { 0.0f, 0.0f, 0.0f, 1.0f },
-                    { 0.0f, 0.0f, 0.0f, 1.0f },
+                    { 0.0f, 0.0f, 0.0f, 0.0f },
                     { 1.0f, 0.5f, 0.0f, 1.0f } // R:AO=1.0f, G:Roughness=0.5f, B:Metallic=0.0f, A:ShadingModel=1.0f
                 };
                 for (int i = 0; i < 4; i++) {
@@ -1285,7 +1291,7 @@ namespace RendererDX12 {
         // Scene G-Bufferの作成
         CreateGBufferResource(g_sceneGBuffer.Color, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, 4, XMFLOAT4(0.15f, 0.15f, 0.15f, 1.0f));
         CreateGBufferResource(g_sceneGBuffer.Normal, width, height, DXGI_FORMAT_R16G16B16A16_FLOAT, 5, XMFLOAT4(0.0f, 0.0f, 0.0f, 1.0f));
-        CreateGBufferResource(g_sceneGBuffer.Position, width, height, DXGI_FORMAT_R16G16B16A16_FLOAT, 6, XMFLOAT4(0.0f, 0.0f, 0.0f, 1.0f));
+        CreateGBufferResource(g_sceneGBuffer.Position, width, height, DXGI_FORMAT_R16G16B16A16_FLOAT, 6, XMFLOAT4(0.0f, 0.0f, 0.0f, 0.0f));
         CreateGBufferResource(g_sceneGBuffer.Material, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, 7, XMFLOAT4(0.0f, 0.5f, 0.0f, 1.0f)); // R:AO=0.0f, G:Roughness=0.5f, B:Metallic=0.0f, A:ShadingModel=1.0f (will be cleared)
 
 
@@ -1412,7 +1418,7 @@ namespace RendererDX12 {
         // Game G-Bufferの作成
         CreateGBufferResource(g_gameGBuffer.Color, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, 10, XMFLOAT4(0.1f, 0.1f, 0.1f, 1.0f));
         CreateGBufferResource(g_gameGBuffer.Normal, width, height, DXGI_FORMAT_R16G16B16A16_FLOAT, 11, XMFLOAT4(0.0f, 0.0f, 0.0f, 1.0f));
-        CreateGBufferResource(g_gameGBuffer.Position, width, height, DXGI_FORMAT_R16G16B16A16_FLOAT, 12, XMFLOAT4(0.0f, 0.0f, 0.0f, 1.0f));
+        CreateGBufferResource(g_gameGBuffer.Position, width, height, DXGI_FORMAT_R16G16B16A16_FLOAT, 12, XMFLOAT4(0.0f, 0.0f, 0.0f, 0.0f));
         CreateGBufferResource(g_gameGBuffer.Material, width, height, DXGI_FORMAT_R8G8B8A8_UNORM, 13, XMFLOAT4(0.0f, 0.5f, 0.0f, 1.0f)); // R:AO=0.0f, G:Roughness=0.5f, B:Metallic=0.0f, A:ShadingModel=1.0f (will be cleared)
 
 
@@ -2157,6 +2163,15 @@ namespace RendererDX12 {
         if (!texture) return nullptr;
         D3D12_GPU_DESCRIPTOR_HANDLE handle = GetSrvGpuHandle(texture->SRVIndex);
         return (void*)handle.ptr;
+    }
+
+    void BindCurrentGBufferPositionSRV(int slot) {
+        const GBufferSet& gbuffer = (g_currentRenderContext == CurrentRenderContext::Game)
+            ? g_gameGBuffer : g_sceneGBuffer;
+        if (!gbuffer.Position.Resource || gbuffer.Position.SrvIndex == 0) return;
+        D3D12_GPU_DESCRIPTOR_HANDLE handle = g_pd3dSrvDescHeap->GetGPUDescriptorHandleForHeapStart();
+        handle.ptr += gbuffer.Position.SrvIndex * g_srvDescriptorSize;
+        g_pd3dCommandList->SetGraphicsRootDescriptorTable((UINT)slot, handle);
     }
 
     void PrintDebugMessages() {

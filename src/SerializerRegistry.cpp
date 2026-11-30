@@ -34,4 +34,5 @@ void RegisterAllComponents() {
 	ComponentRegistry::Register<Wave>("Wave");
 	ComponentRegistry::Register<FractalGenerator>("FractalGenerator");
 	ComponentRegistry::Register<ProceduralMesh>("ProceduralMesh");
+	ComponentRegistry::Register<WaterField>("WaterField");
 }
