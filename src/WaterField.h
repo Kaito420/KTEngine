@@ -1,6 +1,6 @@
-﻿//=====================================================================================
+//=====================================================================================
 // WaterField.h
-// Author: KTEngine
+// Author: Kaito Aoki
 // Description: Universal Water Surface Component (Plan A + Plan B).
 //              Uses GPU Gerstner Waves (WaterVS.hlsl) and Optical Water Shading with
 //              Fresnel, GGX Sun Glitter, Subsurface Scattering, Dual-Scroll Ripples,
@@ -20,6 +20,8 @@
 #include <cereal/types/base_class.hpp>
 #include <cereal/types/polymorphic.hpp>
 #include <cereal/types/string.hpp>
+
+class RigidBody;
 
 class WaterField : public Component {
 	friend class cereal::access;
@@ -76,10 +78,38 @@ protected:
 	float _shoreFoamWidth           = 0.65f; // Animated lapping shoreline foam width
 	bool  _writeDepth               = true;
 
-	// CPU Mesh & GPU Buffers
+	// Plan C + Plan B: 2D Shallow-Water Fluid Simulation & Multi-Point Buoyancy Physics
+	bool  _enableWaterPhysics       = true;
+	float _waterVolumeDepth         = 15.0f; // Depth of underwater buoyancy volume below surface (meters)
+	float _fluidBuoyancyMultiplier  = 1.0f;  // Global fluid density / buoyancy multiplier (1.0 = water)
+	float _fluidDragCoefficient     = 3.2f;  // Linear water resistance & current advection strength
+	float _fluidAngularDrag         = 1.8f;  // Angular damping in water
+	float _buoyancyTorqueScale      = 0.85f; // Multi-point wave slope righting torque strength
+	float _riverCurrentSpeed        = 0.0f;  // Horizontal flow velocity (m/s) along Wind/Flow Direction
+
+	// Plan C: 2D Shallow-Water Wave Equation Grid (Same world scale as WaterField)
+	bool  _enableFluidWaveSim       = true;
+	float _fluidWaveSpeed           = 2.8f;  // Propagation speed c (m/s) of interactive fluid waves
+	float _fluidWaveDamping         = 1.25f; // Exponential energy decay rate (1/s)
+	float _fluidInteractionStrength = 1.0f;  // RigidBody -> Fluid wave displacement coupling scale
+	float _fluidMaxWaveHeight       = 0.65f; // Safety clamp for interactive wave height (m)
+
+	int                _simGridX = 0;
+	int                _simGridZ = 0;
+	std::vector<float> _fluidHeightCurr;
+	std::vector<float> _fluidHeightPrev;
+	std::vector<float> _fluidHeightTemp;
+	std::vector<float> _fluidSplashFoam;
+	float              _fluidSimAccumulator = 0.0f;
+	float              _fluidMaxActivity    = 0.0f;
+	bool               _fluidVerticesDirty  = false;
+
+	// CPU Mesh & Double-Buffered GPU Vertex Buffers (for race-free dynamic fluid vertex updates)
 	std::vector<Vertex>            _vertices;
 	std::vector<unsigned int>      _indices;
 	std::unique_ptr<VERTEX_BUFFER> _vertexBuffer;
+	std::unique_ptr<VERTEX_BUFFER> _vertexBufferAlt;
+	bool                           _useAltVertexBuffer = false;
 	std::unique_ptr<INDEX_BUFFER>  _indexBuffer;
 	unsigned int                   _indexCount = 0;
 
@@ -88,8 +118,13 @@ protected:
 	XMFLOAT3 _lastSyncedOwnerPos        = { 0.0f, 0.0f, 0.0f };
 	XMFLOAT3 _lastSyncedOwnerScale      = { 1.0f, 1.0f, 1.0f };
 
+	void InitFluidSimGrid();
+	void StepShallowWaterGrid(float dt);
+	void SyncFluidGridToVertices();
+	float SampleFluidSimHeightAtLocalUV(float u, float v, float* outDhDx = nullptr, float* outDhDz = nullptr, float* outFoam = nullptr) const;
 	void UpdateTerrainDepthBake(bool uploadIfChanged);
 	void UploadBuffersToGPU();
+	void UploadDynamicVerticesToGPU();
 
 public:
 	WaterField() = default;
@@ -104,9 +139,18 @@ public:
 	std::string GetComponentName() override { return "WaterField"; }
 
 	void RebuildMesh();
+	void ClearFluidWaves();
 
-	// Evaluates the analytical wave surface world Y height at (worldX, worldZ) at current _time (for buoyancy / gameplay)
+	// Evaluates the analytical Gerstner wave + 2D Shallow-Water fluid simulation world Y height at (worldX, worldZ)
 	float SampleWaterHeightAtWorldXZ(float worldX, float worldZ) const;
+
+	// Injects an interactive wave impulse & splash foam into the 2D Shallow-Water fluid grid at (worldX, worldZ)
+	void InjectFluidDisturbanceWorldXZ(float worldX, float worldZ, float worldRadius, float heightDelta, float splashFoam = 0.5f);
+
+	// Called by PhysicsSystem::StepSub to apply multi-point buoyancy, water drag, current advection, and two-way wave generation
+	void StepFluidPhysics(float dt, const std::vector<RigidBody*>& rigidBodies);
+
+	bool IsWaterPhysicsEnabled() const { return _enableWaterPhysics; }
 
 	template <class Archive>
 	void serialize(Archive& ar) {
@@ -154,6 +198,18 @@ public:
 		try { ar(cereal::make_nvp("ShoreFadeDistance", _shoreFadeDistance)); } catch (...) {}
 		try { ar(cereal::make_nvp("ShoreFoamWidth", _shoreFoamWidth)); } catch (...) {}
 		try { ar(cereal::make_nvp("WriteDepth", _writeDepth)); } catch (...) {}
+		try { ar(cereal::make_nvp("EnableWaterPhysics", _enableWaterPhysics)); } catch (...) {}
+		try { ar(cereal::make_nvp("WaterVolumeDepth", _waterVolumeDepth)); } catch (...) {}
+		try { ar(cereal::make_nvp("FluidBuoyancyMultiplier", _fluidBuoyancyMultiplier)); } catch (...) {}
+		try { ar(cereal::make_nvp("FluidDragCoefficient", _fluidDragCoefficient)); } catch (...) {}
+		try { ar(cereal::make_nvp("FluidAngularDrag", _fluidAngularDrag)); } catch (...) {}
+		try { ar(cereal::make_nvp("BuoyancyTorqueScale", _buoyancyTorqueScale)); } catch (...) {}
+		try { ar(cereal::make_nvp("RiverCurrentSpeed", _riverCurrentSpeed)); } catch (...) {}
+		try { ar(cereal::make_nvp("EnableFluidWaveSim", _enableFluidWaveSim)); } catch (...) {}
+		try { ar(cereal::make_nvp("FluidWaveSpeed", _fluidWaveSpeed)); } catch (...) {}
+		try { ar(cereal::make_nvp("FluidWaveDamping", _fluidWaveDamping)); } catch (...) {}
+		try { ar(cereal::make_nvp("FluidInteractionStrength", _fluidInteractionStrength)); } catch (...) {}
+		try { ar(cereal::make_nvp("FluidMaxWaveHeight", _fluidMaxWaveHeight)); } catch (...) {}
 	}
 };
 

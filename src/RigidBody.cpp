@@ -1,4 +1,4 @@
-﻿//=====================================================================================
+//=====================================================================================
 // RigidBody.cpp
 // Author:Kaito Aoki
 // Date:2025/09/11
@@ -190,4 +190,37 @@ void RigidBody::ShowUI() {
 	ImGui::Checkbox("UseGravity", &_useGravity);
 	ImGui::Checkbox("IsKinematic", &_isKinematic);
 	ImGui::Checkbox("Sleeping", &_sleeping);
+
+	ImGui::Separator();
+	ImGui::TextColored(ImVec4(0.40f, 0.88f, 1.0f, 1.0f), "Water / Fluid Buoyancy:");
+	if (ImGui::SmallButton("Float on Surface")) {
+		_buoyancyScale = 1.25f;
+		_targetSubmergeDepth = 0.0f;
+		_waterDragScale = 1.0f;
+		WakeUp();
+	}
+	ImGui::SameLine();
+	if (ImGui::SmallButton("Hover Underwater")) {
+		_buoyancyScale = 1.20f;
+		_targetSubmergeDepth = 1.2f;
+		_waterDragScale = 1.4f;
+		WakeUp();
+	}
+	ImGui::SameLine();
+	if (ImGui::SmallButton("Sink to Bottom")) {
+		_buoyancyScale = 0.25f;
+		_targetSubmergeDepth = 0.0f;
+		_waterDragScale = 1.0f;
+		WakeUp();
+	}
+	if (ImGui::SliderFloat("Buoyancy Scale (0:Sink .. 1+:Float)", &_buoyancyScale, 0.0f, 3.0f, "%.2f")) {
+		WakeUp();
+	}
+	if (ImGui::SliderFloat("Target Submerge Depth (m)", &_targetSubmergeDepth, 0.0f, 20.0f, "%.2f")) {
+		WakeUp();
+	}
+	ImGui::SliderFloat("Water Drag Scale", &_waterDragScale, 0.0f, 5.0f, "%.2f");
+	if (_currentSubmergedRatio > 0.001f) {
+		ImGui::TextColored(ImVec4(0.45f, 0.95f, 0.75f, 1.0f), "Submerged in Water: %.0f%%", _currentSubmergedRatio * 100.0f);
+	}
 }

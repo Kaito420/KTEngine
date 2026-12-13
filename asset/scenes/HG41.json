@@ -1223,39 +1223,207 @@
                                                 "SegmentsZ": 96,
                                                 "UVTilingX": 4.0,
                                                 "UVTilingY": 4.0,
-                                                "WaveMode": 3,
-                                                "WaveAmplitude": 0.04500000178813934,
-                                                "WaveFrequency": 1.600000023841858,
-                                                "WaveSpeed": 1.399999976158142,
-                                                "WaveSteepness": 0.4000000059604645,
+                                                "WaveMode": 1,
+                                                "WaveAmplitude": 0.0,
+                                                "WaveFrequency": 0.05000000074505806,
+                                                "WaveSpeed": 0.0,
+                                                "WaveSteepness": 0.0,
                                                 "WindDirectionDeg": 2.4000000953674318,
                                                 "AnimateInEditor": true,
-                                                "RippleDensity": 9.5,
-                                                "RippleStrength": 0.47999998927116396,
-                                                "FlowNoiseSpeed": 0.699999988079071,
-                                                "ShallowColorR": 0.20000000298023225,
-                                                "ShallowColorG": 0.8199999928474426,
-                                                "ShallowColorB": 0.7200000286102295,
-                                                "DeepColorR": 0.05000000074505806,
-                                                "DeepColorG": 0.2800000011920929,
-                                                "DeepColorB": 0.4399999976158142,
-                                                "SkyHorizonColorR": 0.75,
-                                                "SkyHorizonColorG": 0.8600000143051148,
-                                                "SkyHorizonColorB": 0.9800000190734863,
-                                                "BaseOpacity": 0.6600000262260437,
+                                                "RippleDensity": 10.0,
+                                                "RippleStrength": 0.550000011920929,
+                                                "FlowNoiseSpeed": 0.75,
+                                                "ShallowColorR": 0.1599999964237213,
+                                                "ShallowColorG": 0.5799999833106995,
+                                                "ShallowColorB": 0.5600000023841858,
+                                                "DeepColorR": 0.03999999910593033,
+                                                "DeepColorG": 0.18000000715255738,
+                                                "DeepColorB": 0.3199999928474426,
+                                                "SkyHorizonColorR": 0.6499999761581421,
+                                                "SkyHorizonColorG": 0.8199999928474426,
+                                                "SkyHorizonColorB": 0.9599999785423279,
+                                                "BaseOpacity": 0.7200000286102295,
                                                 "FresnelPower": 4.199999809265137,
-                                                "SkyReflectionStrength": 0.8500000238418579,
-                                                "SunSpecularIntensity": 1.899999976158142,
+                                                "SkyReflectionStrength": 0.8799999952316284,
+                                                "SunSpecularIntensity": 1.7999999523162842,
                                                 "WaterRoughness": 0.05999999865889549,
-                                                "SubsurfaceStrength": 0.550000011920929,
-                                                "FoamThreshold": 0.6200000047683716,
-                                                "FoamStrength": 0.6000000238418579,
+                                                "SubsurfaceStrength": 0.4000000059604645,
+                                                "FoamThreshold": 0.7200000286102295,
+                                                "FoamStrength": 0.44999998807907107,
                                                 "FoamPatternScale": 1.7999999523162842,
                                                 "UseScreenSpaceShoreline": true,
                                                 "SyncWithProceduralTerrain": true,
-                                                "ShoreFadeDistance": 0.25,
-                                                "ShoreFoamWidth": 0.5,
-                                                "WriteDepth": true
+                                                "ShoreFadeDistance": 0.2199999988079071,
+                                                "ShoreFoamWidth": 0.44999998807907107,
+                                                "WriteDepth": true,
+                                                "EnableWaterPhysics": true,
+                                                "WaterVolumeDepth": 15.0,
+                                                "FluidBuoyancyMultiplier": 1.0,
+                                                "FluidDragCoefficient": 3.200000047683716,
+                                                "FluidAngularDrag": 1.7999999523162842,
+                                                "BuoyancyTorqueScale": 0.8500000238418579,
+                                                "RiverCurrentSpeed": 0.0,
+                                                "EnableFluidWaveSim": true,
+                                                "FluidWaveSpeed": 2.799999952316284,
+                                                "FluidWaveDamping": 1.25,
+                                                "FluidInteractionStrength": 1.0,
+                                                "FluidMaxWaveHeight": 0.6499999761581421
+                                            }
+                                        }
+                                    }
+                                ],
+                                "ParentID": -1
+                            }
+                        }
+                    },
+                    {
+                        "polymorphic_id": 12,
+                        "ptr_wrapper": {
+                            "id": 2147483686,
+                            "data": {
+                                "ID": 14,
+                                "Name": "Sphere(1)",
+                                "Active": true,
+                                "ExecuteInEditor": false,
+                                "Transform": {
+                                    "Position": {
+                                        "x": 0.8853821754455566,
+                                        "y": 4.937682628631592,
+                                        "z": -3.5613784790039064
+                                    },
+                                    "Scale": {
+                                        "x": 0.10000000149011612,
+                                        "y": 0.10000000149011612,
+                                        "z": 0.10000000149011612
+                                    },
+                                    "Rotation": {
+                                        "x": 0.0,
+                                        "y": 0.0,
+                                        "z": -0.0
+                                    },
+                                    "Quaternion": {
+                                        "x": -0.0,
+                                        "y": 0.0,
+                                        "z": -0.0,
+                                        "w": 1.0
+                                    }
+                                },
+                                "Components": [
+                                    {
+                                        "polymorphic_id": 3,
+                                        "ptr_wrapper": {
+                                            "id": 2147483687,
+                                            "data": {
+                                                "value0": {
+                                                    "Active": true,
+                                                    "ExecuteInEditor": false
+                                                },
+                                                "VertexShaderID": "DirectionalLight",
+                                                "VertexLayoutID": "DirectionalLight",
+                                                "PixelShaderID": "DirectionalLight",
+                                                "BaseColor": {
+                                                    "x": 1.0,
+                                                    "y": 1.0,
+                                                    "z": 1.0,
+                                                    "w": 1.0
+                                                },
+                                                "EmissionColor": {
+                                                    "x": 0.0,
+                                                    "y": 0.0,
+                                                    "z": 0.0,
+                                                    "w": 0.0
+                                                },
+                                                "Metallic": 0.0,
+                                                "Specular": 0.5,
+                                                "Roughness": 0.5,
+                                                "NormalWeight": 1.0,
+                                                "ShadingModelID": 0,
+                                                "FlipU": false,
+                                                "FlipV": false,
+                                                "TexturePath": "",
+                                                "NormalMapPath": "",
+                                                "MetallicMapPath": "",
+                                                "RoughnessMapPath": "",
+                                                "ARMMapPath": "",
+                                                "MappingMode": 0,
+                                                "UVTilingX": 1.0,
+                                                "UVTilingY": 1.0,
+                                                "UVOffsetX": 0.0,
+                                                "UVOffsetY": 0.0,
+                                                "UVWrapMode": 0,
+                                                "UVScaleMode": 0,
+                                                "ProcScale3D": 1.0,
+                                                "ProcSeed": 1337
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "polymorphic_id": 13,
+                                        "ptr_wrapper": {
+                                            "id": 2147483688,
+                                            "data": {
+                                                "value0": {
+                                                    "Active": true,
+                                                    "ExecuteInEditor": false
+                                                },
+                                                "Radius": 0.5,
+                                                "StackCount": 16,
+                                                "SliceCount": 16
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "polymorphic_id": 14,
+                                        "ptr_wrapper": {
+                                            "id": 2147483689,
+                                            "data": {
+                                                "value0": {
+                                                    "value0": {
+                                                        "Active": true,
+                                                        "ExecuteInEditor": true
+                                                    },
+                                                    "Center": {
+                                                        "x": 0.0,
+                                                        "y": 0.0,
+                                                        "z": 0.0
+                                                    }
+                                                },
+                                                "Radius": 0.05000000074505806
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "polymorphic_id": 2147483665,
+                                        "polymorphic_name": "RigidBody",
+                                        "ptr_wrapper": {
+                                            "id": 2147483690,
+                                            "data": {
+                                                "value0": {
+                                                    "Active": true,
+                                                    "ExecuteInEditor": false
+                                                },
+                                                "Mass": 1.0,
+                                                "UseGravity": true,
+                                                "GravityScale": 1.0,
+                                                "IsKinematic": false,
+                                                "Restitution": 0.0,
+                                                "StaticFriction": 0.6000000238418579,
+                                                "DynamicFriction": 0.4000000059604645,
+                                                "LinearDamping": 0.9900000095367432,
+                                                "AngularDamping": 0.9800000190734863,
+                                                "Velocity": {
+                                                    "x": 0.0,
+                                                    "y": 0.0,
+                                                    "z": 0.0
+                                                },
+                                                "AngularVelocity": {
+                                                    "x": 0.0,
+                                                    "y": 0.0,
+                                                    "z": 0.0
+                                                },
+                                                "BuoyancyScale": 1.2000000476837159,
+                                                "TargetSubmergeDepth": 0.0,
+                                                "WaterDragScale": 1.0
                                             }
                                         }
                                     }

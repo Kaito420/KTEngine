@@ -126,6 +126,7 @@ PS_OUTPUT main(PS_IN input)
     float  crestFactor        = saturate(input.Normal.w);
     float  bakedTerrainDepth  = input.Diffuse.r;
     float  normWaveHeight     = input.Diffuse.g;
+    float  simSplashFoam      = saturate(input.Diffuse.b);
 
     // 1. Evaluate Fine Dual-Scroll Ripple Normals (+ Optional Attached Normal Map / Albedo Texture)
     float rippleFoamMask = 0.0f;
@@ -252,7 +253,10 @@ PS_OUTPUT main(PS_IN input)
         shoreFoam = saturate((shoreProx * foamBreakup * 0.85f + edgeBoost * 0.65f) * max(0.35f, foamStrength));
     }
 
-    float totalFoam = saturate(max(crestFoam, shoreFoam));
+    // (c) Plan C: Interactive Fluid Simulation Splash & Wake Foam
+    float splashFoam = saturate(simSplashFoam * smoothstep(0.15f, 0.78f, foamPattern * 0.8f + 0.25f) * max(0.55f, foamStrength));
+
+    float totalFoam = saturate(max(max(crestFoam, shoreFoam), splashFoam));
     float3 foamLitColor = float3(0.95f, 0.98f, 1.0f) * max(0.45f, (NdotL * 0.6f + 0.4f) * Light.Intensity * 0.8f);
     finalColor = lerp(finalColor, foamLitColor, totalFoam);
 

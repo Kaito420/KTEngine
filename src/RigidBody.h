@@ -28,7 +28,7 @@ public:
 	bool _useGravity = true;
 	bool _isKinematic = false;
 	float _mass = 1.0f;
-	float _oldMass;
+	float _oldMass = -1.0f;
 	float _invMass = (_mass != 0.0f) ? 1.0f / _mass : 0.0f;
 	float _restitution = 0.0f;
 
@@ -45,6 +45,16 @@ public:
 
 	float _linearDamping = 0.99f;
 	float _angularDamping = 0.98f;
+
+	// Water Physics / Buoyancy Parameters
+	// _buoyancyScale: 0.0 = Sinks completely, < 1.0 = Heavy/Sinks slowly, 1.0..1.5 = Floats on water surface
+	float _buoyancyScale       = 1.15f;
+	// _targetSubmergeDepth: 0.0 = Floats at surface, > 0.0 = Equilibrium depth below water surface (meters)
+	float _targetSubmergeDepth = 0.0f;
+	// _waterDragScale: Multiplier for linear & angular fluid resistance when submerged
+	float _waterDragScale      = 1.0f;
+	// Runtime state (updated by WaterField fluid solver)
+	float _currentSubmergedRatio = 0.0f;
 
 	KTVECTOR3 _velocity = KTVECTOR3(0.0f, 0.0f, 0.0f);
 	KTVECTOR3 _positionCorrection = KTVECTOR3(0.0f, 0.0f, 0.0f);
@@ -101,6 +111,9 @@ public:
 		ar(cereal::make_nvp("AngularDamping", _angularDamping));
 		ar(cereal::make_nvp("Velocity", _velocity));
 		ar(cereal::make_nvp("AngularVelocity", _angularVelocity));
+		try { ar(cereal::make_nvp("BuoyancyScale", _buoyancyScale)); } catch (...) {}
+		try { ar(cereal::make_nvp("TargetSubmergeDepth", _targetSubmergeDepth)); } catch (...) {}
+		try { ar(cereal::make_nvp("WaterDragScale", _waterDragScale)); } catch (...) {}
 	}
 };
 

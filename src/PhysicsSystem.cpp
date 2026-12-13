@@ -10,6 +10,8 @@
 #include <vector>
 #include <cmath>
 #include "Manager.h"
+#include "Scene.h"
+#include "WaterField.h"
 #include "ShaderManager.h"
 #include "Renderer.h"
 
@@ -41,6 +43,20 @@ void PhysicsSystem::Step(float fixedDt) {
 	for (auto* col : _colliders) {
 		if (col && col->GetActive() && col->GetOwner() && col->GetOwner()->GetActive()) {
 			metrics.activeColliders++;
+		}
+	}
+
+	// Plan C + Plan B: Step WaterField 2D Shallow-Water Fluid Simulation & Multi-Point Buoyancy Forces
+	SyncColliders();
+	SetLocalInertiaTensor();
+	if (auto scene = Manager::GetCurrentScene()) {
+		for (const auto& obj : scene->GetGameObjects()) {
+			if (!obj || !obj->GetActive()) continue;
+			if (auto* water = obj->GetComponent<WaterField>()) {
+				if (water->GetActive() && water->IsWaterPhysicsEnabled()) {
+					water->StepFluidPhysics(fixedDt, _rigidBodys);
+				}
+			}
 		}
 	}
 
@@ -131,6 +147,7 @@ void PhysicsSystem::StepSub(float subDt, PhysicsMetrics& metrics, bool isLastSub
 	{
 		PROFILE_SCOPE("Physics: Broadphase");
 		SyncColliders();
+		SetLocalInertiaTensor();
 
 		if (_colliders.size() < 2) {
 			return;
@@ -148,7 +165,6 @@ void PhysicsSystem::StepSub(float subDt, PhysicsMetrics& metrics, bool isLastSub
 
 		_prevManifolds = std::move(_manifolds);
 		ClearManifold();
-		SetLocalInertiaTensor();
 	}
 
 	// 3. Narrowphase Collision Detection

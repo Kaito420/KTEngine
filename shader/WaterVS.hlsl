@@ -139,6 +139,17 @@ PS_IN main(VS_IN input)
         }
     }
 
+    // Superimpose Plan C 2D Shallow-Water Fluid Simulation height (input.Diffuse.g),
+    // analytical fluid gradient (input.Normal.xz), and splash/wake foam (input.Diffuse.b)
+    float simHeight     = input.Diffuse.g;
+    float simSplashFoam = saturate(input.Diffuse.b);
+    float2 simGradXZ    = input.Normal.xz;
+
+    disp.y      += simHeight;
+    tangentX.y  += simGradXZ.x;
+    tangentZ.y  += simGradXZ.y;
+    crestFactor  = saturate(crestFactor + simSplashFoam * 0.75f + saturate(simHeight * 2.5f) * 0.45f);
+
     worldPos.xyz += disp;
 
     // Compute analytical world-space normal from tangent vectors (LH coordinate system: tangentZ x tangentX)
@@ -158,12 +169,14 @@ PS_IN main(VS_IN input)
     output.Normal = float4(worldNormal, crestFactor);
 
     // Pass vertex color:
-    // input.Diffuse.r = Baked terrain depth from ProceduralMesh (Plan B fallback / mesh-level depth)
-    // input.Diffuse.g = Normalized vertical displacement
+    // output.Diffuse.r = Baked terrain depth from ProceduralMesh (Plan B fallback / mesh-level depth)
+    // output.Diffuse.g = Normalized vertical displacement (Gerstner + Fluid Sim)
+    // output.Diffuse.b = Interactive Fluid Splash / Wake Foam intensity [0..1]
+    float totalAmpRef = max(abs(baseAmp) + abs(simHeight), 0.05f);
     output.Diffuse = float4(
         input.Diffuse.r,
-        (abs(baseAmp) > 1e-5f) ? saturate(disp.y / max(abs(baseAmp), 0.001f) * 0.5f + 0.5f) : 0.5f,
-        input.Diffuse.b,
+        saturate(disp.y / totalAmpRef * 0.5f + 0.5f),
+        simSplashFoam,
         input.Diffuse.a
     );
 
