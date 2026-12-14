@@ -1,4 +1,4 @@
-﻿//=====================================================================================
+//=====================================================================================
 // RigidBody.h
 // Author:Kaito Aoki
 // Date:2025/09/11
@@ -84,6 +84,10 @@ public:
 
 	bool IsSleeping() const {
 		return _sleeping;
+	}
+
+	float GetGravityMagnitude() const {
+		return _useGravity ? ((_gravity < 0.0f ? -_gravity : _gravity) * (_gravityScale < 0.0f ? -_gravityScale : _gravityScale)) : 0.0f;
 	}
 
 	void Integrate(float dt);

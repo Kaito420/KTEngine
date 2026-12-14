@@ -104,6 +104,16 @@ protected:
 	float              _fluidMaxActivity    = 0.0f;
 	bool               _fluidVerticesDirty  = false;
 
+	struct PendingFluidDisturbance {
+		RigidBody* body        = nullptr;
+		float      worldX      = 0.0f;
+		float      worldZ      = 0.0f;
+		float      radius      = 0.3f;
+		float      heightDelta = 0.0f;
+		float      splashFoam  = 0.0f;
+	};
+	std::vector<PendingFluidDisturbance> _pendingDisturbances;
+
 	// CPU Mesh & Double-Buffered GPU Vertex Buffers (for race-free dynamic fluid vertex updates)
 	std::vector<Vertex>            _vertices;
 	std::vector<unsigned int>      _indices;
@@ -122,6 +132,9 @@ protected:
 	void StepShallowWaterGrid(float dt);
 	void SyncFluidGridToVertices();
 	float SampleFluidSimHeightAtLocalUV(float u, float v, float* outDhDx = nullptr, float* outDhDz = nullptr, float* outFoam = nullptr) const;
+	float SampleSmoothedFluidSimHeightAtLocalUV(float u, float v) const;
+	float SampleGerstnerWaveOffsetAtWorldXZ(float worldX, float worldZ) const;
+	float SampleWaterHeightForBuoyancyAtWorldXZ(float worldX, float worldZ, float* outSimH = nullptr) const;
 	void UpdateTerrainDepthBake(bool uploadIfChanged);
 	void UploadBuffersToGPU();
 	void UploadDynamicVerticesToGPU();
@@ -147,7 +160,12 @@ public:
 	// Injects an interactive wave impulse & splash foam into the 2D Shallow-Water fluid grid at (worldX, worldZ)
 	void InjectFluidDisturbanceWorldXZ(float worldX, float worldZ, float worldRadius, float heightDelta, float splashFoam = 0.5f);
 
-	// Called by PhysicsSystem::StepSub to apply multi-point buoyancy, water drag, current advection, and two-way wave generation
+	// Sub-step synchronized fluid buoyancy & wave coupling API called by PhysicsSystem
+	void BeginFluidPhysicsStep();
+	void StepFluidBuoyancySubStep(float subDt, const std::vector<RigidBody*>& rigidBodies);
+	void StepFluidWaveGrid(float dt);
+
+	// Legacy single-step wrapper
 	void StepFluidPhysics(float dt, const std::vector<RigidBody*>& rigidBodies);
 
 	bool IsWaterPhysicsEnabled() const { return _enableWaterPhysics; }

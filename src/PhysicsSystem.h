@@ -1,4 +1,4 @@
-﻿//=====================================================================================
+//=====================================================================================
 // PhysicsSystem.h
 // Author:Kaito Aoki
 // Date:2025/09/09
@@ -12,6 +12,8 @@
 #include "Collider.h"
 #include "RigidBody.h"
 #include "Profiler.h"
+
+class WaterField;
 
 struct ManifoldKey {
 	uint64_t key;
@@ -33,7 +35,7 @@ class PhysicsSystem {
 	static int _subSteps;         // Sub-stepping count per FixedUpdate
 	static int _solverIterations; // Sequential Impulse iterations per substep
 
-	void StepSub(float subDt, PhysicsMetrics& metrics, bool isLastSubStep);
+	void StepSub(float subDt, PhysicsMetrics& metrics, bool isLastSubStep, const std::vector<WaterField*>& activeWaters);
 
 public:
 	static float GetFixedDeltaTime() { return _fixedDeltaTime; }

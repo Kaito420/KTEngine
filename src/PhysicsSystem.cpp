@@ -1,4 +1,4 @@
-﻿//=====================================================================================
+//=====================================================================================
 // PhysicsSystem.h
 // Author:Kaito Aoki
 // Date:2025/09/09
@@ -46,15 +46,23 @@ void PhysicsSystem::Step(float fixedDt) {
 		}
 	}
 
-	// Plan C + Plan B: Step WaterField 2D Shallow-Water Fluid Simulation & Multi-Point Buoyancy Forces
+	// Plan C + Plan B: Prepare WaterField 2D Shallow-Water & Multi-Point Buoyancy per-substep integration
 	SyncColliders();
 	SetLocalInertiaTensor();
+	for (auto* rb : _rigidBodys) {
+		if (rb) {
+			rb->_currentSubmergedRatio = 0.0f;
+		}
+	}
+
+	std::vector<WaterField*> activeWaters;
 	if (auto scene = Manager::GetCurrentScene()) {
 		for (const auto& obj : scene->GetGameObjects()) {
 			if (!obj || !obj->GetActive()) continue;
 			if (auto* water = obj->GetComponent<WaterField>()) {
 				if (water->GetActive() && water->IsWaterPhysicsEnabled()) {
-					water->StepFluidPhysics(fixedDt, _rigidBodys);
+					water->BeginFluidPhysicsStep();
+					activeWaters.push_back(water);
 				}
 			}
 		}
@@ -75,7 +83,12 @@ void PhysicsSystem::Step(float fixedDt) {
 
 	for (int s = 0; s < subSteps; ++s) {
 		bool isLastSubStep = (s == subSteps - 1);
-		StepSub(subDt, metrics, isLastSubStep);
+		StepSub(subDt, metrics, isLastSubStep, activeWaters);
+	}
+
+	// Step 2D Shallow-Water wave equation once per FixedUpdate using aggregated rigid body disturbances
+	for (auto* water : activeWaters) {
+		water->StepFluidWaveGrid(fixedDt);
 	}
 
 	// FixedUpdate1回分の全サブステップ終了後に累積力をクリア
@@ -86,7 +99,13 @@ void PhysicsSystem::Step(float fixedDt) {
 	Profiler::RecordPhysicsMetrics(metrics);
 }
 
-void PhysicsSystem::StepSub(float subDt, PhysicsMetrics& metrics, bool isLastSubStep) {
+void PhysicsSystem::StepSub(float subDt, PhysicsMetrics& metrics, bool isLastSubStep, const std::vector<WaterField*>& activeWaters) {
+	// 0. Per-SubStep Fluid Buoyancy & Drag (evaluated at exact current position right before Integrate)
+	if (!activeWaters.empty()) {
+		for (auto* water : activeWaters) {
+			water->StepFluidBuoyancySubStep(subDt, _rigidBodys);
+		}
+	}
 	struct RbTransformState {
 		RigidBody* rb;
 		GameObject* owner;
