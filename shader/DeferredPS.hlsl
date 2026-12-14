@@ -1,4 +1,5 @@
 #include "Common.hlsl"
+#include "SkyCommon.hlsl"
 
 #define PI 3.14159265f
 
@@ -112,7 +113,7 @@ PS_OUTPUT main(PS_IN input)
             diffuseTerm = max(ndotl_diffuse, 0.0f) / PI;
         }
         
-        float3 diffuseColor = Light.Diffuse.rgb * Light.Intensity * diffuseTerm * baseColor.rgb;
+        float3 diffuseColor = Light.Diffuse.rgb * Light.Intensity * diffuseTerm * baseColor.rgb * (1.0f - metallic);
 
         // Specular (GGX, Cook-Torrance BRDF)
         float3 specularColor = float3(0.0f, 0.0f, 0.0f);
@@ -145,6 +146,18 @@ PS_OUTPUT main(PS_IN input)
         
         // 影の影響を乗算
         finalColor = (diffuseColor + specularColor) * shadowFactor;
+
+        // Phase 3: Specular Environment Mapping (IBL from Procedural Sky or Texture SkyDome t4)
+        float iblStrength = max(0.0f, Sky.SunParams.z);
+        if (HasActiveSkyEnvironment() && iblStrength > 0.0001f) {
+            float3 F0 = lerp(float3(0.04f, 0.04f, 0.04f), baseColor.rgb, metallic);
+            float  ndotv = saturate(dot(n, eye));
+            float  oneMinusR = saturate(1.0f - roughness);
+            float3 F_ibl = F0 + (max(float3(oneMinusR, oneMinusR, oneMinusR), F0) - F0) * pow(1.0f - ndotv, 5.0f);
+
+            float3 envReflection = EvaluateSkyEnvironmentReflection(refEye, lightDir, roughness);
+            finalColor += envReflection * F_ibl * ao * iblStrength;
+        }
     }
 
     // 2. Rim Light (リムライト)
@@ -160,8 +173,18 @@ PS_OUTPUT main(PS_IN input)
         finalColor += Light.RimColor.rgb * rim * Light.Intensity;
     }
 
-    // 3. Ambient (環境光) の付加
-    finalColor += baseColor.rgb * Light.Ambient.rgb * Light.AmbientIntensity * ao;
+    // 3. Ambient / Diffuse Sky Irradiance (環境光) の付加
+    float3 ambientColor = Light.Ambient.rgb;
+    float  skyAmbBlend  = saturate(Sky.IblAndFogParams.x);
+    if (shadingModel == 0 && HasActiveSkyEnvironment() && skyAmbBlend > 0.0001f) {
+        float3 skyIrradiance = EvaluateSkyEnvironmentIrradiance(n, lightDir);
+        ambientColor = lerp(Light.Ambient.rgb, skyIrradiance, skyAmbBlend);
+    }
+    float ambientDiffuseFactor = (shadingModel == 0) ? (1.0f - metallic) : 1.0f;
+    finalColor += baseColor.rgb * ambientDiffuseFactor * ambientColor * Light.AmbientIntensity * ao;
+
+    // 3.5. Phase 3: Scene Aerial Distance Exponential Fog
+    finalColor = ApplySkyAerialFog(finalColor, position.xyz, lightDir);
 
     // 4. Exposure (露出調整) の適用
     finalColor *= Light.Exposure;

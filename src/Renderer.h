@@ -58,6 +58,27 @@ struct BONE_BUFFER {
     float      PaddingBone[3] = { 0.0f, 0.0f, 0.0f };
 };
 
+// 共有プロシージャルスカイ定数バッファ (register b7: SkyVS/SkyPS, DeferredPS, WaterPS 共通)
+struct SKY_BUFFER {
+    int      SkyMode          = 0;    // 0: Texture SkyDome / Inactive, 1: Procedural Sky
+    int      EnableClouds     = 1;    // 0: Off, 1: Procedural Domain-Warped FBM Clouds
+    int      EnableAtmosphere = 0;    // 0: Gradient Sky (Phase 1), 1: Rayleigh + Mie + Sun (Phase 2)
+    float    Time             = 0.0f; // Sky / Cloud animation time (seconds)
+
+    XMFLOAT4 SkyBaseColor     = { 0.08f, 0.24f, 0.58f, 0.00003f }; // rgb: Zenith Sky Color, a: Horizon Fog Density
+    XMFLOAT4 HorizonColor     = { 0.68f, 0.84f, 0.96f, 0.85f };    // rgb: Horizon / Fog Color, a: Horizon Fog Strength
+    XMFLOAT4 CloudColor       = { 1.00f, 1.00f, 1.00f, 1.00f };    // rgb: Cloud Lit Color, a: Cloud Opacity / Coverage Multiplier
+    XMFLOAT4 CloudShadowColor = { 0.42f, 0.50f, 0.64f, 0.45f };    // rgb: Cloud Shadow / Underside Tint, a: Shadow Contrast
+
+    XMFLOAT4 CloudParams      = { 700.0f, 0.002f, 2.0f, 1.0f };    // x: Altitude, y: Noise Scale, z: Domain Warp Strength, w: Time Speed
+    XMFLOAT4 CloudWindDir     = { 1.0f, 0.3f, 2.2f, -0.35f };      // x: WindDirX, y: WindDirZ, z: Cloud Gain/Contrast, w: Cloud Coverage Bias
+
+    // Phase 2 (Atmosphere: Rayleigh + Mie + Sun) & Phase 3 (IBL Reflection & Aerial Fog)
+    XMFLOAT4 AtmosphereParams = { 0.05f, 0.28f, 0.990f, 0.65f };   // x: ThicknessRatio, y: RayleighScale, z: MieG, w: MieStrength
+    XMFLOAT4 SunParams        = { 0.99985f, 10.0f, 0.45f, 1.0f };  // x: SunDiskCosThreshold, y: SunDiskIntensity, z: IBLStrength, w: ExposureScale
+    XMFLOAT4 IblAndFogParams  = { 0.50f, 0.0f, 0.85f, 0.0f };      // x: SkyAmbientStrength, y: AerialFogDensity (0=Off), z: AerialFogMaxOpacity, w: HasSkyTexture (t4)
+};
+
 // マテリアル構造体
 struct MATERIAL
 {
@@ -171,6 +192,8 @@ namespace RendererDX12 {
     void ReleaseShaderResourceView(unsigned int index);
     void SetConstant(int slot, const void* data, unsigned int size);
     void SetBoneBuffer(const BONE_BUFFER* boneBuffer);
+    void SetSkyBuffer(const SKY_BUFFER& skyBuffer);
+    void SetSkyEnvironmentTexture(const TEXTURE* texture);
     void SetTexture(int slot, const TEXTURE* texture);
     void DrawFullScreenQuad();
     bool IsGeometryPass();
@@ -296,6 +319,8 @@ namespace Renderer {
     void ReleaseTextureSrv(unsigned int index);
     void SetConstant(int slot, const void* data, unsigned int size);
     void SetBoneBuffer(const BONE_BUFFER* boneBuffer);
+    void SetSkyBuffer(const SKY_BUFFER& skyBuffer);
+    void SetSkyEnvironmentTexture(const TEXTURE* texture);
     void SetTexture(int slot, const TEXTURE* texture);
     void DrawFullScreenQuad();
     bool IsGeometryPass();

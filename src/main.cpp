@@ -1,4 +1,4 @@
-﻿#include <windows.h>
+#include <windows.h>
 #include <time.h>
 #include <cmath>
 #include "ImGuiLayer.h"
@@ -11,6 +11,7 @@
 
 #include "Manager.h"
 #include "Camera.h"
+#include "SkyDome.h"
 #include "FileBrowser.h"
 #include "Scene.h"
 #include "Input.h"
@@ -132,6 +133,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
 
                 Renderer::SetGeometryPass(false);
                 Renderer::ApplyDeferredLighting();
+                SkyDome::RenderActiveSky();
                 Manager::Render();
                 if (Manager::GetCurrentScene() && Manager::GetCurrentScene()->GetPhysicsSystem()) {
                     Manager::GetCurrentScene()->GetPhysicsSystem()->RenderDebug();
@@ -165,6 +167,7 @@ int APIENTRY WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int nCmdShow) {
 
                 Renderer::SetGeometryPass(false);
                 Renderer::ApplyDeferredLighting();
+                SkyDome::RenderActiveSky();
                 Manager::Render();
                 if (Manager::GetCurrentScene() && Manager::GetCurrentScene()->GetPhysicsSystem()) {
                     Manager::GetCurrentScene()->GetPhysicsSystem()->RenderDebug();

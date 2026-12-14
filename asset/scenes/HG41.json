@@ -139,7 +139,49 @@
                                                     "value0": {
                                                         "Active": true,
                                                         "ExecuteInEditor": true
-                                                    }
+                                                    },
+                                                    "SkyMode": 1,
+                                                    "EnableClouds": true,
+                                                    "EnableAtmosphere": true,
+                                                    "AnimateInEditor": true,
+                                                    "SkyBaseColorR": 0.09000000357627869,
+                                                    "SkyBaseColorG": 0.2800000011920929,
+                                                    "SkyBaseColorB": 0.6800000071525574,
+                                                    "HorizonColorR": 0.7200000286102295,
+                                                    "HorizonColorG": 0.8600000143051148,
+                                                    "HorizonColorB": 0.9800000190734863,
+                                                    "HorizonFogDensity": 0.000029999999242136256,
+                                                    "HorizonFogStrength": 0.8500000238418579,
+                                                    "SkyExposureScale": 1.0,
+                                                    "CloudColorR": 1.0,
+                                                    "CloudColorG": 1.0,
+                                                    "CloudColorB": 1.0,
+                                                    "CloudShadowColorR": 0.4399999976158142,
+                                                    "CloudShadowColorG": 0.5199999809265137,
+                                                    "CloudShadowColorB": 0.6600000262260437,
+                                                    "CloudOpacity": 1.0,
+                                                    "CloudShadowContrast": 0.44999998807907107,
+                                                    "CloudAltitude": 700.0,
+                                                    "CloudScale": 0.0020000000949949028,
+                                                    "CloudWarpStrength": 2.0,
+                                                    "CloudSpeed": 0.3499999940395355,
+                                                    "CloudWindDirDeg": 25.0,
+                                                    "CloudGain": 2.4000000953674318,
+                                                    "CloudBias": -0.15000000596046449,
+                                                    "AtmosphereThickness": 0.05000000074505806,
+                                                    "RayleighStrength": 0.2800000011920929,
+                                                    "MieG": 0.9900000095367432,
+                                                    "MieStrength": 0.6499999761581421,
+                                                    "SunAngularRadiusDeg": 1.0,
+                                                    "SunDiskIntensity": 10.0,
+                                                    "SunElevationDeg": 15.199999809265137,
+                                                    "SunAzimuthDeg": -45.0,
+                                                    "IBLStrength": 0.44999998807907107,
+                                                    "SkyAmbientStrength": 0.5,
+                                                    "AutoSyncLightColor": true,
+                                                    "EnableAerialFog": false,
+                                                    "AerialFogDensity": 0.0024999999441206457,
+                                                    "AerialFogMaxOpacity": 0.8500000238418579
                                                 }
                                             }
                                         }
@@ -192,21 +234,21 @@
                                     "ShadingModel": 0,
                                     "SpecularModel": 1,
                                     "Direction": {
-                                        "x": 1.100000023841858,
-                                        "y": -1.5,
-                                        "z": -1.100000023841858,
+                                        "x": 0.6823697090148926,
+                                        "y": -0.26218917965888979,
+                                        "z": -0.6823697090148926,
                                         "w": 0.0
                                     },
                                     "Diffuse": {
-                                        "x": 0.800000011920929,
-                                        "y": 0.800000011920929,
-                                        "z": 0.800000011920929,
+                                        "x": 0.9524834752082825,
+                                        "y": 0.8374115824699402,
+                                        "z": 0.6999675631523132,
                                         "w": 1.0
                                     },
                                     "Ambient": {
-                                        "x": 0.501960813999176,
-                                        "y": 0.501960813999176,
-                                        "z": 0.501960813999176,
+                                        "x": 0.34077170491218569,
+                                        "y": 0.4322829246520996,
+                                        "z": 0.5876528024673462,
                                         "w": 1.0
                                     },
                                     "Position": {

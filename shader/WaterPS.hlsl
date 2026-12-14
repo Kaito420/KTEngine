@@ -13,6 +13,7 @@
 
 #include "Common.hlsl"
 #include "ProceduralCommon.hlsl"
+#include "SkyCommon.hlsl"
 
 #define WATER_PI 3.14159265359f
 
@@ -217,11 +218,19 @@ PS_OUTPUT main(PS_IN input)
     float diffuseWrap = saturate(dot(N, L) * 0.65f + 0.35f);
     float3 litWaterBody = waterBodyColor * (Light.Diffuse.rgb * Light.Intensity * diffuseWrap * 0.65f + Light.Ambient.rgb * max(0.35f, Light.AmbientIntensity)) + sssColor;
 
-    // 5. Sky Reflection & GGX Sun Glitter Specular
+    // 5. Sky Reflection (Phase 3: Real-time Procedural Sky / SkyDome Texture Reflection) & GGX Sun Glitter Specular
     float3 R = reflect(-V, N);
-    float skyElev = saturate(R.y * 0.5f + 0.5f);
-    float3 skyZenithColor = lerp(skyHorizonColor * 0.55f, float3(0.18f, 0.42f, 0.78f), 0.5f);
-    float3 skyReflection = lerp(skyHorizonColor, skyZenithColor, pow(skyElev, 0.65f)) * max(0.5f, Light.Intensity * 0.75f);
+    float3 skyReflection;
+    if (HasActiveSkyEnvironment())
+    {
+        skyReflection = EvaluateSkyEnvironmentReflection(R, L, waterRoughness);
+    }
+    else
+    {
+        float skyElev = saturate(R.y * 0.5f + 0.5f);
+        float3 skyZenithColor = lerp(skyHorizonColor * 0.55f, float3(0.18f, 0.42f, 0.78f), 0.5f);
+        skyReflection = lerp(skyHorizonColor, skyZenithColor, pow(skyElev, 0.65f)) * max(0.5f, Light.Intensity * 0.75f);
+    }
 
     // Trowbridge-Reitz GGX Sun Specular Glitter
     float alpha = waterRoughness * waterRoughness;
@@ -259,6 +268,9 @@ PS_OUTPUT main(PS_IN input)
     float totalFoam = saturate(max(max(crestFoam, shoreFoam), splashFoam));
     float3 foamLitColor = float3(0.95f, 0.98f, 1.0f) * max(0.45f, (NdotL * 0.6f + 0.4f) * Light.Intensity * 0.8f);
     finalColor = lerp(finalColor, foamLitColor, totalFoam);
+
+    // 6.5. Phase 3: Scene Aerial Distance Exponential Fog (matches DeferredPS.hlsl seamlessly)
+    finalColor = ApplySkyAerialFog(finalColor, worldPos, L);
 
     // 7. Exposure & Soft ACES Tone Mapping (Matches DeferredPS.hlsl so water integrates seamlessly)
     finalColor *= max(0.1f, Light.Exposure);

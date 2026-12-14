@@ -210,6 +210,8 @@ namespace RendererDX12 {
         { 0.0f, 0.0f, 0.0f } // DummyLight
     };
     XMFLOAT4 g_currentCameraPos = { 0.0f, 0.0f, 0.0f, 0.0f };
+    SKY_BUFFER g_currentSkyData = {};
+    const TEXTURE* g_currentSkyEnvTexture = nullptr;
     const TEXTURE* g_defaultTexture = nullptr;
     
     bool g_isGeometryPass = false;
@@ -220,16 +222,8 @@ namespace RendererDX12 {
     void SetProjectionMatrix(XMMATRIX projection) { g_currentProjMatrix = projection; }
     void SetLight(LIGHT light) { g_currentLightData = light; }
     void SetCameraPosition(XMFLOAT4 cameraPos) { g_currentCameraPos = cameraPos; }
-
-    void BindShaderConstants() {
-        XMMATRIX transposedView = XMMatrixTranspose(g_currentViewMatrix);
-        XMMATRIX transposedProj = XMMatrixTranspose(g_currentProjMatrix);
-        
-        SetConstant(1, &transposedView, sizeof(transposedView));
-        SetConstant(2, &transposedProj, sizeof(transposedProj));
-        SetConstant(4, &g_currentLightData, sizeof(g_currentLightData));
-        SetConstant(5, &g_currentCameraPos, sizeof(g_currentCameraPos));
-    }
+    void SetSkyBuffer(const SKY_BUFFER& skyBuffer);
+    void SetSkyEnvironmentTexture(const TEXTURE* texture);
 
     // ビューポート/シザー
     D3D12_VIEWPORT g_viewport = {};
@@ -249,6 +243,23 @@ namespace RendererDX12 {
     ComPtr<ID3D12Resource> g_boneConstantBuffer[FrameCount];
     byte* g_boneConstantBufferPointer[FrameCount] = { nullptr };
     unsigned int g_boneBufferIndex[FrameCount] = { 1 };
+
+    static const unsigned int SKY_BUFFER_ALIGNED_SIZE = (sizeof(SKY_BUFFER) + 255) & ~255;
+    ComPtr<ID3D12Resource> g_skyConstantBuffer[FrameCount];
+    byte* g_skyConstantBufferPointer[FrameCount] = { nullptr };
+
+    void BindSkyBuffer();
+
+    void BindShaderConstants() {
+        XMMATRIX transposedView = XMMatrixTranspose(g_currentViewMatrix);
+        XMMATRIX transposedProj = XMMatrixTranspose(g_currentProjMatrix);
+        
+        SetConstant(1, &transposedView, sizeof(transposedView));
+        SetConstant(2, &transposedProj, sizeof(transposedProj));
+        SetConstant(4, &g_currentLightData, sizeof(g_currentLightData));
+        SetConstant(5, &g_currentCameraPos, sizeof(g_currentCameraPos));
+        BindSkyBuffer();
+    }
 
     // 記述子ハンドル取得ヘルパー
     D3D12_CPU_DESCRIPTOR_HANDLE GetRtvHandle(int index) {
@@ -438,7 +449,7 @@ namespace RendererDX12 {
 
         // ルートシグネチャ生成
         {
-            D3D12_ROOT_PARAMETER rootParameters[15] = {};
+            D3D12_ROOT_PARAMETER rootParameters[16] = {};
             D3D12_DESCRIPTOR_RANGE range[14] = {};
 
             // 定数バッファ (0〜5)
@@ -472,6 +483,12 @@ namespace RendererDX12 {
             rootParameters[14].ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
             rootParameters[14].Descriptor.ShaderRegister = 6;
             rootParameters[14].Descriptor.RegisterSpace = 0;
+
+            // 共有プロシージャルスカイ定数バッファ (スロット15 -> register b7, Root CBV)
+            rootParameters[15].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
+            rootParameters[15].ShaderVisibility = D3D12_SHADER_VISIBILITY_ALL;
+            rootParameters[15].Descriptor.ShaderRegister = 7;
+            rootParameters[15].Descriptor.RegisterSpace = 0;
 
             // サンプラー (Static Samplers)
             D3D12_STATIC_SAMPLER_DESC samplerDesc[3] = {};
@@ -586,6 +603,22 @@ namespace RendererDX12 {
             }
             memcpy(g_boneConstantBufferPointer[i], &defaultBoneBuf, sizeof(BONE_BUFFER));
             g_boneBufferIndex[i] = 1;
+
+            // 共有スカイ定数バッファ生成 (register b7)
+            auto skyBufDesc = CD3DX12_RESOURCE_DESC::Buffer(SKY_BUFFER_ALIGNED_SIZE);
+            hr = g_pd3dDevice->CreateCommittedResource(
+                &heapProperties,
+                D3D12_HEAP_FLAG_NONE,
+                &skyBufDesc,
+                D3D12_RESOURCE_STATE_GENERIC_READ,
+                nullptr,
+                IID_PPV_ARGS(&g_skyConstantBuffer[i])
+            );
+            assert(SUCCEEDED(hr));
+
+            hr = g_skyConstantBuffer[i]->Map(0, nullptr, (void**)&g_skyConstantBufferPointer[i]);
+            assert(SUCCEEDED(hr));
+            memcpy(g_skyConstantBufferPointer[i], &g_currentSkyData, sizeof(SKY_BUFFER));
         }
 
         // 各種標準シェーダーの事前ロード
@@ -632,6 +665,12 @@ namespace RendererDX12 {
         ShaderManager::Instance().LoadPixelShader("WaterPS", "shader/WaterPS.cso");
         ShaderManager::Instance().LoadVertexShader("Water", "shader/WaterVS.cso");
         ShaderManager::Instance().LoadPixelShader("Water", "shader/WaterPS.cso");
+
+        // SkyDome (Texture / Procedural Sky) 用シェーダーのプリロード
+        ShaderManager::Instance().LoadVertexShader("SkyVS", "shader/SkyVS.cso");
+        ShaderManager::Instance().LoadPixelShader("SkyPS", "shader/SkyPS.cso");
+        ShaderManager::Instance().LoadVertexShader("Sky", "shader/SkyVS.cso");
+        ShaderManager::Instance().LoadPixelShader("Sky", "shader/SkyPS.cso");
 
         // 全画面矩形用頂点データの作成
         {
@@ -804,6 +843,10 @@ namespace RendererDX12 {
                 g_boneConstantBuffer[i]->Unmap(0, nullptr);
                 g_boneConstantBuffer[i].Reset();
             }
+            if (g_skyConstantBuffer[i]) {
+                g_skyConstantBuffer[i]->Unmap(0, nullptr);
+                g_skyConstantBuffer[i].Reset();
+            }
             g_mainRenderTargetResource[i].Reset();
             g_commandAllocators[i].Reset();
         }
@@ -867,6 +910,7 @@ namespace RendererDX12 {
         g_pd3dCommandList->SetDescriptorHeaps(_countof(descriptorHeaps), descriptorHeaps);
         g_pd3dCommandList->SetGraphicsRootSignature(g_pd3dRootSignature.Get());
         g_pd3dCommandList->SetGraphicsRootConstantBufferView(14, g_boneConstantBuffer[g_frameIndex]->GetGPUVirtualAddress());
+        BindSkyBuffer();
     }
 
     void BeginGameRender() {
@@ -878,6 +922,7 @@ namespace RendererDX12 {
 
         g_pd3dCommandList->SetGraphicsRootSignature(g_pd3dRootSignature.Get());
         g_pd3dCommandList->SetGraphicsRootConstantBufferView(14, g_boneConstantBuffer[g_frameIndex]->GetGPUVirtualAddress());
+        BindSkyBuffer();
 
         if (g_gameRenderTarget) {
             if (g_isGeometryPass) {
@@ -939,6 +984,7 @@ namespace RendererDX12 {
 
         g_pd3dCommandList->SetGraphicsRootSignature(g_pd3dRootSignature.Get());
         g_pd3dCommandList->SetGraphicsRootConstantBufferView(14, g_boneConstantBuffer[g_frameIndex]->GetGPUVirtualAddress());
+        BindSkyBuffer();
 
         if (g_gameRenderTarget) {
             GBufferTarget tempRT;
@@ -1006,6 +1052,7 @@ namespace RendererDX12 {
         g_currentRenderContext = CurrentRenderContext::None;
         g_pd3dCommandList->SetGraphicsRootSignature(g_pd3dRootSignature.Get());
         g_pd3dCommandList->SetGraphicsRootConstantBufferView(14, g_boneConstantBuffer[g_frameIndex]->GetGPUVirtualAddress());
+        BindSkyBuffer();
 
         if (g_gameRenderTarget) {
             GBufferTarget tempRT;
@@ -1513,6 +1560,7 @@ namespace RendererDX12 {
         // ルートシグネチャをバインド（描画時の定数バッファバインドが正しく機能するようにする）
         g_pd3dCommandList->SetGraphicsRootSignature(g_pd3dRootSignature.Get());
         g_pd3dCommandList->SetGraphicsRootConstantBufferView(14, g_boneConstantBuffer[g_frameIndex]->GetGPUVirtualAddress());
+        BindSkyBuffer();
 
         // 1. ライトのView-Projection行列を計算
         XMVECTOR lightDir = XMLoadFloat4(&g_currentLightData.Direction);
@@ -1678,6 +1726,34 @@ namespace RendererDX12 {
         D3D12_GPU_VIRTUAL_ADDRESS gpuAddr = g_boneConstantBuffer[g_frameIndex]->GetGPUVirtualAddress() + offset;
         g_pd3dCommandList->SetGraphicsRootConstantBufferView(14, gpuAddr);
         g_boneBufferIndex[g_frameIndex]++;
+    }
+
+    void BindSkyBuffer() {
+        if (!g_skyConstantBuffer[g_frameIndex] || !g_skyConstantBufferPointer[g_frameIndex]) return;
+        memcpy(g_skyConstantBufferPointer[g_frameIndex], &g_currentSkyData, sizeof(SKY_BUFFER));
+        if (g_pd3dCommandList && g_isCommandListOpen) {
+            g_pd3dCommandList->SetGraphicsRootConstantBufferView(15, g_skyConstantBuffer[g_frameIndex]->GetGPUVirtualAddress());
+            const TEXTURE* envTex = g_currentSkyEnvTexture ? g_currentSkyEnvTexture : g_defaultTexture;
+            if (envTex && g_pd3dSrvDescHeap) {
+                D3D12_GPU_DESCRIPTOR_HANDLE envHandle = g_pd3dSrvDescHeap->GetGPUDescriptorHandleForHeapStart();
+                envHandle.ptr += envTex->SRVIndex * g_srvDescriptorSize;
+                g_pd3dCommandList->SetGraphicsRootDescriptorTable(10, envHandle); // Slot 10 = register(t4)
+            }
+        }
+    }
+
+    void SetSkyBuffer(const SKY_BUFFER& skyBuffer) {
+        g_currentSkyData = skyBuffer;
+        if (g_isCommandListOpen) {
+            BindSkyBuffer();
+        }
+    }
+
+    void SetSkyEnvironmentTexture(const TEXTURE* texture) {
+        g_currentSkyEnvTexture = texture;
+        if (g_isCommandListOpen) {
+            BindSkyBuffer();
+        }
     }
 
     void SetTexture(int slot, const TEXTURE* texture) {

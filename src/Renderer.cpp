@@ -196,6 +196,14 @@ namespace Renderer {
         RendererDX12::SetBoneBuffer(boneBuffer);
     }
 
+    void SetSkyBuffer(const SKY_BUFFER& skyBuffer) {
+        RendererDX12::SetSkyBuffer(skyBuffer);
+    }
+
+    void SetSkyEnvironmentTexture(const TEXTURE* texture) {
+        RendererDX12::SetSkyEnvironmentTexture(texture);
+    }
+
     void SetTexture(int slot, const TEXTURE* texture) {
         RendererDX12::SetTexture(slot, texture);
     }

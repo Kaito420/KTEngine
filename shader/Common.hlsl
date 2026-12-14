@@ -91,6 +91,31 @@ cbuffer BoneBuffer : register(b6)
     float3 PaddingBone;
 }
 
+struct SKY_PARAMS
+{
+    int    SkyMode;           // 0: Texture SkyDome / Inactive, 1: Procedural Sky
+    int    EnableClouds;      // 0: Off, 1: On
+    int    EnableAtmosphere;  // 0: Gradient Sky (Phase 1), 1: Rayleigh + Mie + Sun (Phase 2)
+    float  Time;
+
+    float4 SkyBaseColor;      // rgb: Zenith Sky Color, a: Horizon Fog Density
+    float4 HorizonColor;      // rgb: Horizon / Fog Color, a: Horizon Fog Strength
+    float4 CloudColor;        // rgb: Cloud Lit Color, a: Cloud Opacity Multiplier
+    float4 CloudShadowColor;  // rgb: Cloud Shadow / Underside Tint, a: Shadow Contrast
+
+    float4 CloudParams;       // x: Altitude, y: Noise Scale, z: Domain Warp Strength, w: Time Speed
+    float4 CloudWindDir;      // x: WindDirX, y: WindDirZ, z: Cloud Gain/Contrast, w: Cloud Coverage Bias
+
+    float4 AtmosphereParams;  // x: ThicknessRatio, y: RayleighScale, z: MieG, w: MieStrength
+    float4 SunParams;         // x: SunDiskCosThreshold, y: SunDiskIntensity, z: IBLStrength, w: ExposureScale
+    float4 IblAndFogParams;   // x: SkyAmbientStrength, y: AerialFogDensity (0=Off), z: AerialFogMaxOpacity, w: HasSkyTexture (t4)
+};
+
+cbuffer SkyBuffer : register(b7)
+{
+    SKY_PARAMS Sky;
+}
+
 struct VS_IN{
     float3 Position    : POSITION0;
     float3 Normal      : NORMAL0;
@@ -140,6 +165,7 @@ Texture2D<float4> TextureBaseColor : register(t0);
 Texture2D<float4> TextureNormal : register(t1);
 Texture2D<float4> TexturePosition : register(t2);
 Texture2D<float4> TextureMaterialARM : register(t3);
+Texture2D<float4> TextureSkyEnv : register(t4);
 
 Texture2DArray<float> TextureShadowMap : register(t7);
 
