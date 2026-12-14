@@ -86,13 +86,19 @@ protected:
 	float _fluidAngularDrag         = 1.8f;  // Angular damping in water
 	float _buoyancyTorqueScale      = 0.85f; // Multi-point wave slope righting torque strength
 	float _riverCurrentSpeed        = 0.0f;  // Horizontal flow velocity (m/s) along Wind/Flow Direction
+	float _underwaterCurrentScale   = 0.75f; // Deep underwater current retention ratio [0..1] relative to surface
+	float _waveDriftStrength        = 0.35f; // Surface Stokes drift from traveling Gerstner / radial waves
+	float _currentTorqueScale       = 0.65f; // Rolling / yaw torque induced by fluid velocity shear & partial submersion
+	float _flowTurbulence           = 0.15f; // Divergence-free 2D eddy/meander variation scaled by active flow speed
 
 	// Plan C: 2D Shallow-Water Wave Equation Grid (Same world scale as WaterField)
-	bool  _enableFluidWaveSim       = true;
-	float _fluidWaveSpeed           = 2.8f;  // Propagation speed c (m/s) of interactive fluid waves
-	float _fluidWaveDamping         = 1.25f; // Exponential energy decay rate (1/s)
-	float _fluidInteractionStrength = 1.0f;  // RigidBody -> Fluid wave displacement coupling scale
-	float _fluidMaxWaveHeight       = 0.65f; // Safety clamp for interactive wave height (m)
+	bool  _enableFluidWaveSim        = true;
+	float _fluidWaveSpeed            = 2.8f;  // Propagation speed c (m/s) of interactive fluid waves
+	float _fluidWaveDamping          = 1.25f; // Exponential energy decay rate (1/s)
+	float _fluidInteractionStrength  = 1.0f;  // RigidBody -> Fluid wave displacement coupling scale
+	float _fluidMaxWaveHeight        = 0.65f; // Safety clamp for interactive wave height (m)
+	float _fluidWaveFlowStrength     = 1.0f;  // Phase 2: Strength of 2D wave horizontal velocity pushing objects
+	bool  _advectFluidWavesByCurrent = true;  // Phase 2: Semi-Lagrangian advection of ripples & foam by river current
 
 	int                _simGridX = 0;
 	int                _simGridZ = 0;
@@ -100,17 +106,25 @@ protected:
 	std::vector<float> _fluidHeightPrev;
 	std::vector<float> _fluidHeightTemp;
 	std::vector<float> _fluidSplashFoam;
+	std::vector<float> _fluidVelX;       // Local +X horizontal fluid velocity (m/s)
+	std::vector<float> _fluidVelZ;       // Local +Z horizontal fluid velocity (m/s)
+	std::vector<float> _fluidVelTempX;
+	std::vector<float> _fluidVelTempZ;
+	std::vector<float> _fluidAdvectTemp; // Scratch buffer for zero-allocation Semi-Lagrangian advection
 	float              _fluidSimAccumulator = 0.0f;
 	float              _fluidMaxActivity    = 0.0f;
 	bool               _fluidVerticesDirty  = false;
 
 	struct PendingFluidDisturbance {
-		RigidBody* body        = nullptr;
-		float      worldX      = 0.0f;
-		float      worldZ      = 0.0f;
-		float      radius      = 0.3f;
-		float      heightDelta = 0.0f;
-		float      splashFoam  = 0.0f;
+		RigidBody* body          = nullptr;
+		float      worldX        = 0.0f;
+		float      worldZ        = 0.0f;
+		float      radius        = 0.3f;
+		float      heightDelta   = 0.0f;
+		float      splashFoam    = 0.0f;
+		float      velDeltaX     = 0.0f; // World X wake velocity impulse
+		float      velDeltaZ     = 0.0f; // World Z wake velocity impulse
+		float      radialOutflow = 0.0f; // Radial outward push speed from vertical impact displacement
 	};
 	std::vector<PendingFluidDisturbance> _pendingDisturbances;
 
@@ -130,9 +144,11 @@ protected:
 
 	void InitFluidSimGrid();
 	void StepShallowWaterGrid(float dt);
+	void AdvectFluidGridByCurrent(float dt);
 	void SyncFluidGridToVertices();
 	float SampleFluidSimHeightAtLocalUV(float u, float v, float* outDhDx = nullptr, float* outDhDz = nullptr, float* outFoam = nullptr) const;
 	float SampleSmoothedFluidSimHeightAtLocalUV(float u, float v) const;
+	void SampleFluidSimVelocityAtLocalUV(float u, float v, float& outLocalVx, float& outLocalVz) const;
 	float SampleGerstnerWaveOffsetAtWorldXZ(float worldX, float worldZ) const;
 	float SampleWaterHeightForBuoyancyAtWorldXZ(float worldX, float worldZ, float* outSimH = nullptr) const;
 	void UpdateTerrainDepthBake(bool uploadIfChanged);
@@ -157,8 +173,11 @@ public:
 	// Evaluates the analytical Gerstner wave + 2D Shallow-Water fluid simulation world Y height at (worldX, worldZ)
 	float SampleWaterHeightAtWorldXZ(float worldX, float worldZ) const;
 
-	// Injects an interactive wave impulse & splash foam into the 2D Shallow-Water fluid grid at (worldX, worldZ)
-	void InjectFluidDisturbanceWorldXZ(float worldX, float worldZ, float worldRadius, float heightDelta, float splashFoam = 0.5f);
+	// Evaluates unified 3D horizontal fluid velocity (River Current + Underwater Profile + Wave Drift + Turbulence)
+	KTVECTOR3 SampleFluidVelocityAtWorldPos(const KTVECTOR3& worldPos, float waterY) const;
+
+	// Injects an interactive wave impulse, wake velocity, radial outflow & splash foam into the 2D Shallow-Water fluid grid at (worldX, worldZ)
+	void InjectFluidDisturbanceWorldXZ(float worldX, float worldZ, float worldRadius, float heightDelta, float splashFoam = 0.5f, float worldVelDeltaX = 0.0f, float worldVelDeltaZ = 0.0f, float radialOutflowSpeed = 0.0f);
 
 	// Sub-step synchronized fluid buoyancy & wave coupling API called by PhysicsSystem
 	void BeginFluidPhysicsStep();
@@ -223,11 +242,17 @@ public:
 		try { ar(cereal::make_nvp("FluidAngularDrag", _fluidAngularDrag)); } catch (...) {}
 		try { ar(cereal::make_nvp("BuoyancyTorqueScale", _buoyancyTorqueScale)); } catch (...) {}
 		try { ar(cereal::make_nvp("RiverCurrentSpeed", _riverCurrentSpeed)); } catch (...) {}
+		try { ar(cereal::make_nvp("UnderwaterCurrentScale", _underwaterCurrentScale)); } catch (...) {}
+		try { ar(cereal::make_nvp("WaveDriftStrength", _waveDriftStrength)); } catch (...) {}
+		try { ar(cereal::make_nvp("CurrentTorqueScale", _currentTorqueScale)); } catch (...) {}
+		try { ar(cereal::make_nvp("FlowTurbulence", _flowTurbulence)); } catch (...) {}
 		try { ar(cereal::make_nvp("EnableFluidWaveSim", _enableFluidWaveSim)); } catch (...) {}
 		try { ar(cereal::make_nvp("FluidWaveSpeed", _fluidWaveSpeed)); } catch (...) {}
 		try { ar(cereal::make_nvp("FluidWaveDamping", _fluidWaveDamping)); } catch (...) {}
 		try { ar(cereal::make_nvp("FluidInteractionStrength", _fluidInteractionStrength)); } catch (...) {}
 		try { ar(cereal::make_nvp("FluidMaxWaveHeight", _fluidMaxWaveHeight)); } catch (...) {}
+		try { ar(cereal::make_nvp("FluidWaveFlowStrength", _fluidWaveFlowStrength)); } catch (...) {}
+		try { ar(cereal::make_nvp("AdvectFluidWavesByCurrent", _advectFluidWavesByCurrent)); } catch (...) {}
 	}
 };
 

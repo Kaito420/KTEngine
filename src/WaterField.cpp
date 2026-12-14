@@ -258,6 +258,11 @@ void WaterField::InitFluidSimGrid() {
 	_fluidHeightPrev.assign(totalCells, 0.0f);
 	_fluidHeightTemp.assign(totalCells, 0.0f);
 	_fluidSplashFoam.assign(totalCells, 0.0f);
+	_fluidVelX.assign(totalCells, 0.0f);
+	_fluidVelZ.assign(totalCells, 0.0f);
+	_fluidVelTempX.assign(totalCells, 0.0f);
+	_fluidVelTempZ.assign(totalCells, 0.0f);
+	_fluidAdvectTemp.assign(totalCells, 0.0f);
 	_fluidSimAccumulator = 0.0f;
 	_fluidMaxActivity    = 0.0f;
 	_fluidVerticesDirty  = false;
@@ -268,6 +273,10 @@ void WaterField::ClearFluidWaves() {
 	std::fill(_fluidHeightPrev.begin(), _fluidHeightPrev.end(), 0.0f);
 	std::fill(_fluidHeightTemp.begin(), _fluidHeightTemp.end(), 0.0f);
 	std::fill(_fluidSplashFoam.begin(), _fluidSplashFoam.end(), 0.0f);
+	std::fill(_fluidVelX.begin(), _fluidVelX.end(), 0.0f);
+	std::fill(_fluidVelZ.begin(), _fluidVelZ.end(), 0.0f);
+	std::fill(_fluidVelTempX.begin(), _fluidVelTempX.end(), 0.0f);
+	std::fill(_fluidVelTempZ.begin(), _fluidVelTempZ.end(), 0.0f);
 	_fluidMaxActivity   = 0.0f;
 	_fluidVerticesDirty = true;
 }
@@ -341,7 +350,41 @@ float WaterField::SampleFluidSimHeightAtLocalUV(float u, float v, float* outDhDx
 	return h;
 }
 
-void WaterField::InjectFluidDisturbanceWorldXZ(float worldX, float worldZ, float worldRadius, float heightDelta, float splashFoam) {
+void WaterField::SampleFluidSimVelocityAtLocalUV(float u, float v, float& outLocalVx, float& outLocalVz) const {
+	outLocalVx = 0.0f;
+	outLocalVz = 0.0f;
+
+	if (!_enableFluidWaveSim || _fluidVelX.empty() || _fluidVelZ.empty() || _simGridX < 2 || _simGridZ < 2 || _fluidMaxActivity < 1e-6f) {
+		return;
+	}
+
+	float cu = std::clamp(u, 0.0f, 1.0f);
+	float cv = std::clamp(v, 0.0f, 1.0f);
+
+	float fx = cu * static_cast<float>(_simGridX - 1);
+	float fz = cv * static_cast<float>(_simGridZ - 1);
+
+	int ix0 = std::clamp(static_cast<int>(std::floor(fx)), 0, _simGridX - 2);
+	int iz0 = std::clamp(static_cast<int>(std::floor(fz)), 0, _simGridZ - 2);
+	int ix1 = ix0 + 1;
+	int iz1 = iz0 + 1;
+
+	float tx = fx - static_cast<float>(ix0);
+	float tz = fz - static_cast<float>(iz0);
+
+	size_t r0 = static_cast<size_t>(iz0) * _simGridX;
+	size_t r1 = static_cast<size_t>(iz1) * _simGridX;
+
+	float vx0 = _fluidVelX[r0 + ix0] + (_fluidVelX[r0 + ix1] - _fluidVelX[r0 + ix0]) * tx;
+	float vx1 = _fluidVelX[r1 + ix0] + (_fluidVelX[r1 + ix1] - _fluidVelX[r1 + ix0]) * tx;
+	outLocalVx = vx0 + (vx1 - vx0) * tz;
+
+	float vz0 = _fluidVelZ[r0 + ix0] + (_fluidVelZ[r0 + ix1] - _fluidVelZ[r0 + ix0]) * tx;
+	float vz1 = _fluidVelZ[r1 + ix0] + (_fluidVelZ[r1 + ix1] - _fluidVelZ[r1 + ix0]) * tx;
+	outLocalVz = vz0 + (vz1 - vz0) * tz;
+}
+
+void WaterField::InjectFluidDisturbanceWorldXZ(float worldX, float worldZ, float worldRadius, float heightDelta, float splashFoam, float worldVelDeltaX, float worldVelDeltaZ, float radialOutflowSpeed) {
 	if (!_enableFluidWaveSim || !_owner || _fluidHeightCurr.empty() || _simGridX < 3 || _simGridZ < 3) {
 		return;
 	}
@@ -378,7 +421,16 @@ void WaterField::InjectFluidDisturbanceWorldXZ(float worldX, float worldZ, float
 	int radCellsX = std::clamp(static_cast<int>(std::ceil(effRadius / (std::max)(1e-4f, cellW))), 1, 16);
 	int radCellsZ = std::clamp(static_cast<int>(std::ceil(effRadius / (std::max)(1e-4f, cellD))), 1, 16);
 
-	float maxH = (std::max)(0.05f, _fluidMaxWaveHeight);
+	float maxH   = (std::max)(0.05f, _fluidMaxWaveHeight);
+	float maxVel = std::clamp((std::max)(0.1f, _fluidWaveSpeed) * 1.25f, 1.5f, 10.0f);
+
+	// Project world XZ wake velocity impulse onto WaterField local +X / +Z horizontal axes
+	KTVECTOR3 axisX = _owner->GetRight();
+	KTVECTOR3 axisZ = _owner->GetForward();
+	float localVelDeltaX = worldVelDeltaX * axisX.x + worldVelDeltaZ * axisX.z;
+	float localVelDeltaZ = worldVelDeltaX * axisZ.x + worldVelDeltaZ * axisZ.z;
+	bool hasVelImpulse    = (std::fabs(localVelDeltaX) > 1e-5f || std::fabs(localVelDeltaZ) > 1e-5f);
+	bool hasRadialOutflow = (std::fabs(radialOutflowSpeed) > 1e-5f);
 
 	for (int dz = -radCellsZ; dz <= radCellsZ; ++dz) {
 		int iz = centerZ + dz;
@@ -387,10 +439,12 @@ void WaterField::InjectFluidDisturbanceWorldXZ(float worldX, float worldZ, float
 			int ix = centerX + dx;
 			if (ix <= 0 || ix >= _simGridX - 1) continue;
 
-			float distWorld = std::sqrt((dx * cellW) * (dx * cellW) + (dz * cellD) * (dz * cellD));
+			float offsetX = dx * cellW;
+			float offsetZ = dz * cellD; // Note: +dz corresponds to -localZ
+			float distWorld = std::sqrt(offsetX * offsetX + offsetZ * offsetZ);
 			if (distWorld > effRadius) continue;
 
-			// Smooth cosine bell kernel
+			// Smooth cosine bell kernel for height & foam
 			float t = distWorld / effRadius;
 			float kernel = 0.5f * (1.0f + std::cos(t * 3.1415926535f));
 
@@ -399,11 +453,105 @@ void WaterField::InjectFluidDisturbanceWorldXZ(float worldX, float worldZ, float
 			if (splashFoam > 0.0f) {
 				_fluidSplashFoam[idx] = std::clamp(_fluidSplashFoam[idx] + splashFoam * kernel, 0.0f, 1.0f);
 			}
-			_fluidMaxActivity = (std::max)(_fluidMaxActivity, std::fabs(_fluidHeightCurr[idx]) + _fluidSplashFoam[idx]);
+			if ((hasVelImpulse || hasRadialOutflow) && idx < _fluidVelX.size() && idx < _fluidVelZ.size()) {
+				float dvx = hasVelImpulse ? (localVelDeltaX * kernel) : 0.0f;
+				float dvz = hasVelImpulse ? (localVelDeltaZ * kernel) : 0.0f;
+				if (hasRadialOutflow && distWorld > 1e-4f) {
+					// Ring kernel sin(pi * t): 0 at impact center (so impacting body doesn't self-launch), peaks around mid-ring
+					float ringKernel = std::sin(t * 3.1415926535f);
+					float dirLocalX =  offsetX / distWorld;
+					float dirLocalZ = -offsetZ / distWorld; // +dz maps to -localZ
+					dvx += dirLocalX * (radialOutflowSpeed * ringKernel);
+					dvz += dirLocalZ * (radialOutflowSpeed * ringKernel);
+				}
+				_fluidVelX[idx] = std::clamp(_fluidVelX[idx] + dvx, -maxVel, maxVel);
+				_fluidVelZ[idx] = std::clamp(_fluidVelZ[idx] + dvz, -maxVel, maxVel);
+			}
+			float velAct = (idx < _fluidVelX.size()) ? ((std::fabs(_fluidVelX[idx]) + std::fabs(_fluidVelZ[idx])) * 0.25f) : 0.0f;
+			_fluidMaxActivity = (std::max)(_fluidMaxActivity, std::fabs(_fluidHeightCurr[idx]) + _fluidSplashFoam[idx] + velAct);
 		}
 	}
 
 	_fluidVerticesDirty = true;
+}
+
+void WaterField::AdvectFluidGridByCurrent(float dt) {
+	if (!_advectFluidWavesByCurrent || !_enableFluidWaveSim || !_owner || dt <= 0.0f) return;
+	if (std::fabs(_riverCurrentSpeed) < 1e-3f || _fluidMaxActivity < 1e-5f) return;
+	if (_simGridX < 3 || _simGridZ < 3 || _fluidHeightCurr.empty()) return;
+
+	KTVECTOR3 wScale = _owner->GetWorldScale();
+	float worldW = (std::max)(0.1f, _width * std::fabs(wScale.x));
+	float worldD = (std::max)(0.1f, _depth * std::fabs(wScale.z));
+	float cellW  = (std::max)(1e-4f, worldW / static_cast<float>(_simGridX - 1));
+	float cellD  = (std::max)(1e-4f, worldD / static_cast<float>(_simGridZ - 1));
+
+	float windRad = _windDirectionDeg * (3.1415926535f / 180.0f);
+	float worldFlowX = std::cos(windRad) * _riverCurrentSpeed;
+	float worldFlowZ = std::sin(windRad) * _riverCurrentSpeed;
+
+	KTVECTOR3 axisX = _owner->GetRight();
+	KTVECTOR3 axisZ = _owner->GetForward();
+	float flowLocalX = worldFlowX * axisX.x + worldFlowZ * axisX.z;
+	float flowLocalZ = worldFlowX * axisZ.x + worldFlowZ * axisZ.z;
+
+	// +ix maps to +localX, +iz maps to -localZ -> backtrace upstream cell position
+	float shiftCellsX = (flowLocalX * dt) / cellW;
+	float shiftCellsZ = -(flowLocalZ * dt) / cellD;
+	if (std::fabs(shiftCellsX) < 1e-5f && std::fabs(shiftCellsZ) < 1e-5f) {
+		return;
+	}
+
+	if (_fluidAdvectTemp.size() != _fluidHeightCurr.size()) {
+		_fluidAdvectTemp.assign(_fluidHeightCurr.size(), 0.0f);
+	}
+
+	auto advectField = [&](std::vector<float>& field) {
+		if (field.size() != _fluidAdvectTemp.size()) return;
+		for (int iz = 0; iz < _simGridZ; ++iz) {
+			float srcZ = static_cast<float>(iz) - shiftCellsZ;
+			size_t dstRow = static_cast<size_t>(iz) * _simGridX;
+			if (srcZ < 0.0f || srcZ > static_cast<float>(_simGridZ - 1)) {
+				for (int ix = 0; ix < _simGridX; ++ix) {
+					_fluidAdvectTemp[dstRow + ix] = 0.0f;
+				}
+				continue;
+			}
+			int iz0 = std::clamp(static_cast<int>(std::floor(srcZ)), 0, _simGridZ - 2);
+			int iz1 = iz0 + 1;
+			float tz = srcZ - static_cast<float>(iz0);
+			size_t srcRow0 = static_cast<size_t>(iz0) * _simGridX;
+			size_t srcRow1 = static_cast<size_t>(iz1) * _simGridX;
+
+			for (int ix = 0; ix < _simGridX; ++ix) {
+				float srcX = static_cast<float>(ix) - shiftCellsX;
+				if (srcX < 0.0f || srcX > static_cast<float>(_simGridX - 1)) {
+					_fluidAdvectTemp[dstRow + ix] = 0.0f;
+					continue;
+				}
+				int ix0 = std::clamp(static_cast<int>(std::floor(srcX)), 0, _simGridX - 2);
+				int ix1 = ix0 + 1;
+				float tx = srcX - static_cast<float>(ix0);
+
+				float v00 = field[srcRow0 + ix0];
+				float v10 = field[srcRow0 + ix1];
+				float v01 = field[srcRow1 + ix0];
+				float v11 = field[srcRow1 + ix1];
+				float vx0 = v00 + (v10 - v00) * tx;
+				float vx1 = v01 + (v11 - v01) * tx;
+				_fluidAdvectTemp[dstRow + ix] = vx0 + (vx1 - vx0) * tz;
+			}
+		}
+		field.swap(_fluidAdvectTemp);
+	};
+
+	// Advect both HeightCurr & HeightPrev together to preserve wave phase velocity (Doppler shift),
+	// along with splash foam and 2D horizontal velocity fields
+	advectField(_fluidHeightCurr);
+	advectField(_fluidHeightPrev);
+	advectField(_fluidSplashFoam);
+	advectField(_fluidVelX);
+	advectField(_fluidVelZ);
 }
 
 void WaterField::StepShallowWaterGrid(float dt) {
@@ -417,7 +565,9 @@ void WaterField::StepShallowWaterGrid(float dt) {
 	KTVECTOR3 wScale = _owner ? _owner->GetWorldScale() : KTVECTOR3(1.0f, 1.0f, 1.0f);
 	float worldW = (std::max)(0.1f, _width * std::fabs(wScale.x));
 	float worldD = (std::max)(0.1f, _depth * std::fabs(wScale.z));
-	float dx = (std::max)(1e-3f, (std::min)(worldW / static_cast<float>(_simGridX - 1), worldD / static_cast<float>(_simGridZ - 1)));
+	float cellW  = (std::max)(1e-3f, worldW / static_cast<float>(_simGridX - 1));
+	float cellD  = (std::max)(1e-3f, worldD / static_cast<float>(_simGridZ - 1));
+	float dx     = (std::min)(cellW, cellD);
 
 	// Fixed internal sub-step for unconditional 2D wave equation CFL stability
 	constexpr float SIM_DT = 1.0f / 120.0f;
@@ -429,13 +579,22 @@ void WaterField::StepShallowWaterGrid(float dt) {
 	alpha = (std::min)(0.38f, alpha * alpha);
 
 	float dampingFactor = std::exp(-(std::max)(0.05f, _fluidWaveDamping) * SIM_DT);
+	float velDampFactor = std::exp(-(std::max)(0.25f, _fluidWaveDamping * 1.15f) * SIM_DT);
 	float foamDecay     = std::exp(-1.35f * SIM_DT);
 	float maxH          = (std::max)(0.05f, _fluidMaxWaveHeight);
+	float gWave         = std::clamp(c * 1.15f, 0.8f, 10.0f);
+	float fluxGain      = std::clamp(c * 2.20f, 2.0f, 12.0f);
+	float maxVel        = std::clamp(c * 1.25f, 1.5f, 10.0f);
+	float invTwoCellW   = 1.0f / (2.0f * cellW);
+	float invTwoCellD   = 1.0f / (2.0f * cellD);
+	float invSimDt      = 1.0f / SIM_DT;
 
 	bool stepped = false;
+	float totalSteppedDt = 0.0f;
 	while (_fluidSimAccumulator >= SIM_DT) {
 		_fluidSimAccumulator -= SIM_DT;
 		stepped = true;
+		totalSteppedDt += SIM_DT;
 
 		float maxAct = 0.0f;
 		for (int iz = 1; iz < _simGridZ - 1; ++iz) {
@@ -461,40 +620,79 @@ void WaterField::StepShallowWaterGrid(float dt) {
 
 				_fluidHeightTemp[idx] = hNext;
 
+				// Phase 2: Shallow-Water horizontal momentum update from height gradient (-g * grad(h))
+				// + Traveling-Wave Energy Flux (-dh/dt * grad(h)) so outward ripples impart gentle net outward drift
+				// Note: +ix = +localX, rowUp (iz-1) = +localZ, rowDn (iz+1) = -localZ
+				float dhDx = (_fluidHeightCurr[idx + 1] - _fluidHeightCurr[idx - 1]) * invTwoCellW;
+				float dhDz = (_fluidHeightCurr[rowUp + ix] - _fluidHeightCurr[rowDn + ix]) * invTwoCellD;
+				float dhDt = (hNext - hC) * invSimDt;
+
+				float fluxAccX = std::clamp(-dhDt * dhDx * fluxGain, -6.0f, 6.0f);
+				float fluxAccZ = std::clamp(-dhDt * dhDz * fluxGain, -6.0f, 6.0f);
+
+				float avgVx = 0.25f * (_fluidVelX[idx - 1] + _fluidVelX[idx + 1] + _fluidVelX[rowUp + ix] + _fluidVelX[rowDn + ix]);
+				float avgVz = 0.25f * (_fluidVelZ[idx - 1] + _fluidVelZ[idx + 1] + _fluidVelZ[rowUp + ix] + _fluidVelZ[rowDn + ix]);
+
+				float vxNext = (_fluidVelX[idx] * 0.96f + avgVx * 0.04f) * velDampFactor + (-gWave * dhDx + fluxAccX) * SIM_DT;
+				float vzNext = (_fluidVelZ[idx] * 0.96f + avgVz * 0.04f) * velDampFactor + (-gWave * dhDz + fluxAccZ) * SIM_DT;
+				vxNext = (std::fabs(vxNext) < 1e-5f) ? 0.0f : std::clamp(vxNext, -maxVel, maxVel);
+				vzNext = (std::fabs(vzNext) < 1e-5f) ? 0.0f : std::clamp(vzNext, -maxVel, maxVel);
+
+				_fluidVelTempX[idx] = vxNext;
+				_fluidVelTempZ[idx] = vzNext;
+
 				// Steep wave acceleration generates subtle additional crest foam
 				float accel = std::fabs(laplacian);
 				float foam = _fluidSplashFoam[idx] * foamDecay + std::clamp((accel - 0.02f) * 0.45f, 0.0f, 0.15f);
 				foam = (foam < 1e-4f) ? 0.0f : std::clamp(foam, 0.0f, 1.0f);
 				_fluidSplashFoam[idx] = foam;
 
-				maxAct = (std::max)(maxAct, std::fabs(hNext) + foam);
+				maxAct = (std::max)(maxAct, std::fabs(hNext) + foam + (std::fabs(vxNext) + std::fabs(vzNext)) * 0.25f);
 			}
 		}
 
 		// Absorbing / soft zero-gradient boundary condition at the 4 edges
 		for (int ix = 0; ix < _simGridX; ++ix) {
-			_fluidHeightTemp[ix] = _fluidHeightTemp[_simGridX + ix] * 0.5f;
-			_fluidHeightTemp[static_cast<size_t>(_simGridZ - 1) * _simGridX + ix] =
-				_fluidHeightTemp[static_cast<size_t>(_simGridZ - 2) * _simGridX + ix] * 0.5f;
+			size_t bRow = static_cast<size_t>(_simGridZ - 1) * _simGridX + ix;
+			size_t bIn  = static_cast<size_t>(_simGridZ - 2) * _simGridX + ix;
+			_fluidHeightTemp[ix]   = _fluidHeightTemp[_simGridX + ix] * 0.5f;
+			_fluidHeightTemp[bRow] = _fluidHeightTemp[bIn] * 0.5f;
+			_fluidVelTempX[ix]     = _fluidVelTempX[_simGridX + ix] * 0.5f;
+			_fluidVelTempX[bRow]   = _fluidVelTempX[bIn] * 0.5f;
+			_fluidVelTempZ[ix]     = _fluidVelTempZ[_simGridX + ix] * 0.5f;
+			_fluidVelTempZ[bRow]   = _fluidVelTempZ[bIn] * 0.5f;
 		}
 		for (int iz = 0; iz < _simGridZ; ++iz) {
-			_fluidHeightTemp[static_cast<size_t>(iz) * _simGridX] =
-				_fluidHeightTemp[static_cast<size_t>(iz) * _simGridX + 1] * 0.5f;
-			_fluidHeightTemp[static_cast<size_t>(iz) * _simGridX + (_simGridX - 1)] =
-				_fluidHeightTemp[static_cast<size_t>(iz) * _simGridX + (_simGridX - 2)] * 0.5f;
+			size_t lRow = static_cast<size_t>(iz) * _simGridX;
+			size_t rRow = lRow + (_simGridX - 1);
+			_fluidHeightTemp[lRow] = _fluidHeightTemp[lRow + 1] * 0.5f;
+			_fluidHeightTemp[rRow] = _fluidHeightTemp[rRow - 1] * 0.5f;
+			_fluidVelTempX[lRow]   = _fluidVelTempX[lRow + 1] * 0.5f;
+			_fluidVelTempX[rRow]   = _fluidVelTempX[rRow - 1] * 0.5f;
+			_fluidVelTempZ[lRow]   = _fluidVelTempZ[lRow + 1] * 0.5f;
+			_fluidVelTempZ[rRow]   = _fluidVelTempZ[rRow - 1] * 0.5f;
 		}
 
 		_fluidHeightPrev.swap(_fluidHeightCurr);
 		_fluidHeightCurr.swap(_fluidHeightTemp);
+		_fluidVelX.swap(_fluidVelTempX);
+		_fluidVelZ.swap(_fluidVelTempZ);
 		_fluidMaxActivity = maxAct;
 
 		if (_fluidMaxActivity < 1e-5f) {
 			std::fill(_fluidHeightCurr.begin(), _fluidHeightCurr.end(), 0.0f);
 			std::fill(_fluidHeightPrev.begin(), _fluidHeightPrev.end(), 0.0f);
 			std::fill(_fluidSplashFoam.begin(), _fluidSplashFoam.end(), 0.0f);
+			std::fill(_fluidVelX.begin(), _fluidVelX.end(), 0.0f);
+			std::fill(_fluidVelZ.begin(), _fluidVelZ.end(), 0.0f);
 			_fluidMaxActivity = 0.0f;
 			break;
 		}
+	}
+
+	// Phase 2: Perform Semi-Lagrangian advection once per frame (reduces numerical diffusion vs per-120Hz advection)
+	if (stepped && totalSteppedDt > 0.0f && _fluidMaxActivity >= 1e-5f) {
+		AdvectFluidGridByCurrent(totalSteppedDt);
 	}
 
 	if (stepped) {
@@ -724,6 +922,90 @@ float WaterField::SampleWaterHeightForBuoyancyAtWorldXZ(float worldX, float worl
 	return baseWorldY + SampleGerstnerWaveOffsetAtWorldXZ(worldX, worldZ) + buoyancySimH;
 }
 
+KTVECTOR3 WaterField::SampleFluidVelocityAtWorldPos(const KTVECTOR3& worldPos, float waterY) const {
+	float depth = (std::max)(0.0f, waterY - worldPos.y);
+	float windRad = _windDirectionDeg * (3.1415926535f / 180.0f);
+	float windDirX = std::cos(windRad);
+	float windDirZ = std::sin(windRad);
+
+	// 1. Steady River / Wind Current with configurable underwater depth retention profile
+	//    At surface (depth = 0): 100%, deep underwater: smoothly approaches _underwaterCurrentScale
+	float deepRetention = std::clamp(_underwaterCurrentScale, 0.0f, 1.0f);
+	float currentDepthFactor = 1.0f + (deepRetention - 1.0f) * (1.0f - std::exp(-depth * 0.65f));
+	float vx = windDirX * (_riverCurrentSpeed * currentDepthFactor);
+	float vz = windDirZ * (_riverCurrentSpeed * currentDepthFactor);
+
+	// 2. Surface Wave Stokes Drift (decays exponentially with water depth, aligned with traveling wave direction)
+	float waveDriftSpeed = 0.0f;
+	if (_waveDriftStrength > 1e-4f && std::fabs(_waveAmplitude) > 1e-4f && std::fabs(_waveSpeed) > 1e-4f) {
+		float waveDepthDecay = std::exp(-depth * 2.2f);
+		if (_waveMode == static_cast<int>(WaveMode::RadialRipples)) {
+			KTVECTOR3 ownerPos = _owner ? _owner->GetWorldPosition() : KTVECTOR3(0.0f, 0.0f, 0.0f);
+			float rx = worldPos.x - ownerPos.x;
+			float rz = worldPos.z - ownerPos.z;
+			float dist = std::sqrt(rx * rx + rz * rz);
+			if (dist > 1e-3f) {
+				float radialMag = std::fabs(_waveAmplitude * _waveSpeed) * _waveDriftStrength * 0.60f * std::exp(-dist * 0.15f) * waveDepthDecay;
+				vx += (rx / dist) * radialMag;
+				vz += (rz / dist) * radialMag;
+				waveDriftSpeed = radialMag;
+			}
+		} else {
+			float modeScale = (_waveMode == static_cast<int>(WaveMode::DirectionalRiver)) ? 1.25f : 0.80f;
+			float driftMag = (_waveAmplitude * _waveSpeed) * _waveDriftStrength * modeScale * waveDepthDecay;
+			vx += windDirX * driftMag;
+			vz += windDirZ * driftMag;
+			waveDriftSpeed = std::fabs(driftMag);
+		}
+	}
+
+	// 3. Divergence-free 2D Spatial Flow Turbulence / Eddies (only active when flow exists -> strictly zero in still water)
+	float refSpeed = std::fabs(_riverCurrentSpeed) + waveDriftSpeed;
+	if (_flowTurbulence > 1e-4f && refSpeed > 1e-3f) {
+		// Stream function psi(x, z, t) -> curl (dPsi/dz, -dPsi/dx) produces smooth natural meandering & eddies
+		float p1 = 0.55f * worldPos.x + 0.35f * worldPos.z - 0.60f * _time;
+		float p2 = 1.15f * worldPos.x - 0.85f * worldPos.z + 0.45f * _time;
+		float dPsiDx = 0.55f * std::cos(p1) - 0.50f * 1.15f * std::sin(p2);
+		float dPsiDz = 0.35f * std::cos(p1) + 0.50f * 0.85f * std::sin(p2);
+
+		float turbScale = refSpeed * _flowTurbulence * 0.25f * currentDepthFactor;
+		vx +=  dPsiDz * turbScale;
+		vz += -dPsiDx * turbScale;
+	}
+
+	// 4. Phase 2: 2D Shallow-Water Grid Local Horizontal Velocity (expanding ripples, splash waves & object wakes)
+	if (_enableFluidWaveSim && _fluidWaveFlowStrength > 1e-4f && _fluidMaxActivity > 1e-5f && _owner) {
+		XMMATRIX waterWorld = _owner->GetWorldMatrix();
+		XMVECTOR det = XMMatrixDeterminant(waterWorld);
+		XMMATRIX waterInvWorld = XMMatrixInverse(&det, waterWorld);
+		XMVECTOR localPt = XMVector3TransformCoord(XMVectorSet(worldPos.x, _owner->GetWorldPosition().y, worldPos.z, 1.0f), waterInvWorld);
+		float lx = XMVectorGetX(localPt);
+		float lz = XMVectorGetZ(localPt);
+		float halfW = _width * 0.5f;
+		float halfD = _depth * 0.5f;
+		if (lx >= -halfW && lx <= halfW && lz >= -halfD && lz <= halfD) {
+			float u = (lx + halfW) / _width;
+			float v = (halfD - lz) / _depth;
+			float localVx = 0.0f;
+			float localVz = 0.0f;
+			SampleFluidSimVelocityAtLocalUV(u, v, localVx, localVz);
+
+			if (std::fabs(localVx) > 1e-5f || std::fabs(localVz) > 1e-5f) {
+				KTVECTOR3 axisX = _owner->GetRight();
+				KTVECTOR3 axisZ = _owner->GetForward();
+				float shallowDepthDecay = std::exp(-depth * 1.4f);
+				float gain = _fluidWaveFlowStrength * shallowDepthDecay;
+				float simWorldVx = std::clamp((axisX.x * localVx + axisZ.x * localVz) * gain, -6.0f, 6.0f);
+				float simWorldVz = std::clamp((axisX.z * localVx + axisZ.z * localVz) * gain, -6.0f, 6.0f);
+				vx += simWorldVx;
+				vz += simWorldVz;
+			}
+		}
+	}
+
+	return KTVECTOR3(vx, 0.0f, vz);
+}
+
 void WaterField::BeginFluidPhysicsStep() {
 	_pendingDisturbances.clear();
 }
@@ -741,9 +1023,6 @@ void WaterField::StepFluidBuoyancySubStep(float subDt, const std::vector<RigidBo
 	float marginLocalZ = 4.0f / (std::max)(0.05f, std::fabs(waterScale.z));
 	float baseWaterY = _owner->GetWorldPosition().y;
 
-	float windRad = _windDirectionDeg * (3.1415926535f / 180.0f);
-	KTVECTOR3 flowVel(std::cos(windRad) * _riverCurrentSpeed, 0.0f, std::sin(windRad) * _riverCurrentSpeed);
-
 	bool hasActiveWave = (std::fabs(_waveAmplitude) > 0.005f && std::fabs(_waveSpeed) > 0.005f);
 	bool hasCurrent    = (std::fabs(_riverCurrentSpeed) > 0.05f);
 
@@ -751,6 +1030,12 @@ void WaterField::StepFluidBuoyancySubStep(float subDt, const std::vector<RigidBo
 		KTVECTOR3 worldPos;
 		float     halfHeight;
 		float     weight;
+	};
+
+	struct SubmergedFlowSample {
+		KTVECTOR3 subCenterPos;
+		KTVECTOR3 fluidVel;
+		float     subWeight;
 	};
 
 	for (auto* rb : rigidBodies) {
@@ -852,6 +1137,10 @@ void WaterField::StepFluidBuoyancySubStep(float subDt, const std::vector<RigidBo
 		float waterYSum = 0.0f;
 		float waterWeightSum = 0.0f;
 		float maxLocalSimH = 0.0f;
+		KTVECTOR3 flowVelSum(0.0f, 0.0f, 0.0f);
+		SubmergedFlowSample flowSamples[9];
+		int flowSampleCount = 0;
+
 		float rbGrav = rb->GetGravityMagnitude();
 		float gravityMag = (rb->_useGravity && rbGrav > 1e-4f) ? rbGrav : 9.8f;
 		float mass = (std::max)(0.01f, rb->_mass);
@@ -860,7 +1149,7 @@ void WaterField::StepFluidBuoyancySubStep(float subDt, const std::vector<RigidBo
 		float totalBuoyancyForceY = 0.0f;
 		KTVECTOR3 totalBuoyancyTorque(0.0f, 0.0f, 0.0f);
 
-		// Pass 1: Pure Multi-Point Buoyancy Sampling using smoothed buoyancy surface height
+		// Pass 1: Multi-Point Buoyancy & Unified 3D Fluid Velocity Field Sampling
 		for (int i = 0; i < pointCount; ++i) {
 			const BuoyancySamplePt& sp = points[i];
 
@@ -886,9 +1175,22 @@ void WaterField::StepFluidBuoyancySubStep(float subDt, const std::vector<RigidBo
 			}
 
 			float subRatio = std::clamp(depthBelowSurface / (2.0f * (std::max)(0.002f, sp.halfHeight)), 0.0f, 1.0f);
-			totalSubmerged += subRatio * sp.weight;
-			waterYSum += waterY * (subRatio * sp.weight);
-			waterWeightSum += (subRatio * sp.weight);
+			float subWeight = subRatio * sp.weight;
+			totalSubmerged += subWeight;
+			waterYSum += waterY * subWeight;
+			waterWeightSum += subWeight;
+
+			// Compute actual submerged vertical midpoint of this sample cell for accurate depth & torque lever arm
+			float subBottomY = sp.worldPos.y - sp.halfHeight;
+			float subTopY    = (std::min)(waterY, sp.worldPos.y + sp.halfHeight);
+			float subCenterY = 0.5f * (subBottomY + subTopY);
+			KTVECTOR3 subCenterPos(sp.worldPos.x, subCenterY, sp.worldPos.z);
+
+			KTVECTOR3 ptFluidVel = SampleFluidVelocityAtWorldPos(subCenterPos, waterY);
+			flowVelSum += ptFluidVel * subWeight;
+			if (flowSampleCount < 9) {
+				flowSamples[flowSampleCount++] = { subCenterPos, ptFluidVel, subWeight };
+			}
 
 			if (!rb->_isKinematic && rb->_invMass > 0.0f) {
 				float upwardForceY = 0.0f;
@@ -918,20 +1220,24 @@ void WaterField::StepFluidBuoyancySubStep(float subDt, const std::vector<RigidBo
 		float avgWaterY = (waterWeightSum > 1e-5f)
 			? (waterYSum / waterWeightSum)
 			: SampleWaterHeightForBuoyancyAtWorldXZ(centerWorld.x, centerWorld.z);
+		KTVECTOR3 avgFlowVel = (waterWeightSum > 1e-5f)
+			? (flowVelSum / waterWeightSum)
+			: SampleFluidVelocityAtWorldPos(centerWorld, avgWaterY);
 
-		// Capture pre-damped velocity for accurate splash/wake wave generation
+		// Capture pre-damped velocity for accurate splash/wake wave generation & flow torque
 		KTVECTOR3 entryVel = rb->_velocity;
 
 		if (totalSubmerged > 0.001f) {
-			// Pass 2: Apply size-adaptive critical vertical damping FIRST, then apply sub-step buoyancy impulse
-			// (Ordering drag before buoyancy ensures exact zero-drift equilibrium when F_buoy == m*g and v == 0)
+			// Pass 2: Apply size-adaptive critical vertical damping & multi-point horizontal current advection,
+			// then apply sub-step buoyancy & flow-induced rolling/yaw torque
 			if (!rb->_isKinematic && rb->_invMass > 0.0f) {
 				float maxBuoyForce = mass * gravityMag * 2.5f;
 				totalBuoyancyForceY = std::clamp(totalBuoyancyForceY, 0.0f, maxBuoyForce);
 
-				bool hasLocalSimWave    = (maxLocalSimH > 0.003f);
+				bool hasLocalSimWave    = (maxLocalSimH > 0.001f);
+				bool hasLocalFlow       = (avgFlowVel.MagnitudeSqr() > 0.000225f);
 				bool isOutOfEquilibrium = (std::fabs(totalBuoyancyForceY - mass * gravityMag) > mass * gravityMag * 0.05f);
-				if (rb->IsSleeping() && (hasActiveWave || hasCurrent || hasLocalSimWave || isOutOfEquilibrium)) {
+				if (rb->IsSleeping() && (hasActiveWave || hasCurrent || hasLocalFlow || hasLocalSimWave || isOutOfEquilibrium)) {
 					rb->WakeUp();
 				}
 
@@ -941,16 +1247,20 @@ void WaterField::StepFluidBuoyancySubStep(float subDt, const std::vector<RigidBo
 					float omegaN = std::sqrt(gravityMag * (std::max)(1.0f, effectiveBuoyancy) / effectiveHeight);
 					float dragRatio = (std::max)(0.0f, (_fluidDragCoefficient / 3.2f) * rb->_waterDragScale);
 
+					// Mass-aware horizontal current acceleration: lighter bodies accelerate quickly into the current, heavier ones keep inertia
+					float massDragFactor = 1.0f / std::pow((std::max)(0.25f, mass), 0.35f);
+					float linRateH = (std::max)(0.0f, _fluidDragCoefficient * rb->_waterDragScale * massDragFactor * totalSubmerged);
+
 					// Target damping ratio zeta ~ 0.85 at default drag so objects of ANY size settle cleanly in 1-2 gentle bobs
 					float criticalRateV = 2.0f * omegaN * (0.85f * dragRatio);
-					float linRateH = (std::max)(0.0f, _fluidDragCoefficient * rb->_waterDragScale * totalSubmerged);
-					float linRateV = (std::max)(linRateH * 1.65f, criticalRateV * std::sqrt(totalSubmerged));
+					float baseLinRateV  = (std::max)(0.0f, _fluidDragCoefficient * rb->_waterDragScale * totalSubmerged) * 1.65f;
+					float linRateV      = (std::max)(baseLinRateV, criticalRateV * std::sqrt(totalSubmerged));
 					float keepH = std::exp(-linRateH * subDt);
 					float keepV = std::exp(-linRateV * subDt);
 
-					rb->_velocity.x = flowVel.x + (rb->_velocity.x - flowVel.x) * keepH;
+					rb->_velocity.x = avgFlowVel.x + (rb->_velocity.x - avgFlowVel.x) * keepH;
 					rb->_velocity.y = rb->_velocity.y * keepV;
-					rb->_velocity.z = flowVel.z + (rb->_velocity.z - flowVel.z) * keepH;
+					rb->_velocity.z = avgFlowVel.z + (rb->_velocity.z - avgFlowVel.z) * keepH;
 
 					// Apply sub-step vertical buoyancy acceleration directly so it stays synced with this substep's position
 					rb->_velocity.y += (totalBuoyancyForceY * rb->_invMass) * subDt;
@@ -961,52 +1271,98 @@ void WaterField::StepFluidBuoyancySubStep(float subDt, const std::vector<RigidBo
 					float angRate = (std::max)(baseAngRate, critAngRate);
 					rb->_angularVelocity *= std::exp(-angRate * subDt);
 
-					// Apply clamped wave-slope righting torque directly for this substep
-					float smallScaleSafety = std::clamp(bodyFootprintRadius / 0.5f, 0.10f, 1.0f);
-					KTVECTOR3 scaledTorque = totalBuoyancyTorque * (_buoyancyTorqueScale * smallScaleSafety);
-					float maxTorqueMag = mass * gravityMag * (std::max)(0.02f, bodyFootprintRadius) * 1.25f;
-					float torqueMag = scaledTorque.Magnitude();
-					if (torqueMag > maxTorqueMag && torqueMag > 1e-6f) {
-						scaledTorque *= (maxTorqueMag / torqueMag);
+					// Multi-point current shear & bottom-drag rolling/yaw torque:
+					// Partially submerged objects get pulled at their submerged center below CoM -> natural rolling/tilting with the current
+					KTVECTOR3 totalCurrentTorque(0.0f, 0.0f, 0.0f);
+					if (_currentTorqueScale > 1e-4f && flowSampleCount > 0 && waterWeightSum > 1e-5f && linRateH > 1e-4f) {
+						for (int i = 0; i < flowSampleCount; ++i) {
+							const SubmergedFlowSample& fs = flowSamples[i];
+							KTVECTOR3 arm = fs.subCenterPos - centerWorld;
+							KTVECTOR3 ptBodyVel = entryVel + Cross(rb->_angularVelocity, arm);
+							KTVECTOR3 relFlowH(fs.fluidVel.x - ptBodyVel.x, 0.0f, fs.fluidVel.z - ptBodyVel.z);
+							float normW = fs.subWeight / waterWeightSum;
+							KTVECTOR3 ptDragForce = relFlowH * (mass * linRateH * normW);
+							totalCurrentTorque += Cross(arm, ptDragForce);
+						}
 					}
 
+					// Apply clamped wave-slope righting torque + flow-induced rolling/yaw torque for this substep
+					float smallScaleSafety = std::clamp(bodyFootprintRadius / 0.5f, 0.10f, 1.0f);
+					KTVECTOR3 scaledBuoyTorque = totalBuoyancyTorque * (_buoyancyTorqueScale * smallScaleSafety);
+					float maxBuoyTorqueMag = mass * gravityMag * (std::max)(0.02f, bodyFootprintRadius) * 1.25f;
+					float buoyTorqueMag = scaledBuoyTorque.Magnitude();
+					if (buoyTorqueMag > maxBuoyTorqueMag && buoyTorqueMag > 1e-6f) {
+						scaledBuoyTorque *= (maxBuoyTorqueMag / buoyTorqueMag);
+					}
+
+					KTVECTOR3 scaledCurrentTorque = totalCurrentTorque * (_currentTorqueScale * smallScaleSafety);
+					float avgFlowSpeed = std::sqrt(avgFlowVel.x * avgFlowVel.x + avgFlowVel.z * avgFlowVel.z);
+					float maxCurrTorqueMag = mass * (std::max)(1.5f, avgFlowSpeed * 3.0f) * (std::max)(0.02f, bodyFootprintRadius) * 1.5f;
+					float currTorqueMag = scaledCurrentTorque.Magnitude();
+					if (currTorqueMag > maxCurrTorqueMag && currTorqueMag > 1e-6f) {
+						scaledCurrentTorque *= (maxCurrTorqueMag / currTorqueMag);
+					}
+
+					KTVECTOR3 combinedTorque = scaledBuoyTorque + scaledCurrentTorque;
 					KTQUATERNION worldQuat = obj->GetWorldQuaternion();
 					KTMATRIX3 R = worldQuat.ToMatrix().ToMatrix3();
 					KTMATRIX3 worldInertiaInv = R * rb->_inertiaTensorBodyInv * R.Transpose();
-					rb->_angularVelocity += (worldInertiaInv * scaledTorque) * subDt;
+					rb->_angularVelocity += (worldInertiaInv * combinedTorque) * subDt;
 				}
 			}
 
-			// Pass 3: Queue Two-Way Fluid Wave Disturbance (downward entry & horizontal wake only -> no upward self-boosting)
+			// Pass 3: Queue Two-Way Fluid Wave Disturbance using velocity RELATIVE to the local water flow
 			if (_enableFluidWaveSim && std::fabs(_fluidInteractionStrength) > 1e-4f) {
 				float distFromSurface = std::fabs(avgWaterY - centerWorld.y);
 				float surfaceBand = (std::max)(0.15f, bodyHalfHeight * 2.5f);
 				if (distFromSurface < surfaceBand) {
 					float surfaceWeight = 1.0f - (distFromSurface / surfaceBand);
 					float downSpeed  = (std::max)(0.0f, -entryVel.y);
-					float horizSpeed = std::sqrt(entryVel.x * entryVel.x + entryVel.z * entryVel.z);
+					float relVx      = entryVel.x - avgFlowVel.x;
+					float relVz      = entryVel.z - avgFlowVel.z;
+					float relHorizSpeed = std::sqrt(relVx * relVx + relVz * relVz);
 
 					// Deadzone prevents micro-oscillations from re-exciting the fluid wave grid
-					float effDown  = (std::max)(0.0f, downSpeed  - 0.25f);
-					float effHoriz = (std::max)(0.0f, horizSpeed - 0.35f);
+					float effDown  = (std::max)(0.0f, downSpeed     - 0.25f);
+					float effHoriz = (std::max)(0.0f, relHorizSpeed - 0.35f);
 
 					if (effDown > 0.0f || effHoriz > 0.0f) {
-						float sizeScale = std::clamp(bodyFootprintRadius / 0.35f, 0.15f, 1.5f);
+						float sizeScale   = std::clamp(bodyFootprintRadius / 0.25f, 0.25f, 1.8f);
+						float massFactor  = std::clamp(std::pow(mass, 0.35f), 0.5f, 4.0f);
+						float impactScale = sizeScale * massFactor;
+
 						// Strictly non-positive displacement (pushes water down on impact / wake) so rising bodies cannot boost themselves
-						float heightImpulse = -std::clamp((effDown * 0.22f + effHoriz * 0.06f) * sizeScale, 0.0f, 1.0f)
+						float heightImpulse = -std::clamp((effDown * 0.55f + effHoriz * 0.12f) * impactScale, 0.0f, 3.0f)
 						                    * subDt * _fluidInteractionStrength * surfaceWeight;
-						float splash = std::clamp((effDown * 0.18f + effHoriz * 0.08f) * sizeScale * _fluidInteractionStrength * surfaceWeight, 0.0f, 0.55f);
-						float distRadius = (std::max)(0.18f, bodyFootprintRadius * 1.25f);
+						float splash = std::clamp((effDown * 0.22f + effHoriz * 0.10f) * impactScale * _fluidInteractionStrength * surfaceWeight, 0.0f, 0.65f);
+						float distRadius = (std::max)(0.28f, bodyFootprintRadius * 3.5f);
+
+						// Phase 2: Gentle radial outward outflow from vertical impact volume displacement
+						float radialImpulse = (effDown > 0.0f)
+							? (std::clamp(effDown * 0.85f * impactScale, 0.0f, 6.0f) * subDt * _fluidInteractionStrength * surfaceWeight)
+							: 0.0f;
+
+						// Phase 2: Horizontal wake momentum coupling (moving body drags surrounding fluid cells along its relative motion)
+						float velImpulseX = 0.0f;
+						float velImpulseZ = 0.0f;
+						if (effHoriz > 0.0f && relHorizSpeed > 1e-4f) {
+							float wakeScale = std::clamp(effHoriz * 0.65f * impactScale, 0.0f, 2.5f) * subDt * _fluidInteractionStrength * surfaceWeight;
+							velImpulseX = (relVx / relHorizSpeed) * wakeScale;
+							velImpulseZ = (relVz / relHorizSpeed) * wakeScale;
+						}
 
 						// Aggregate per RigidBody across substeps so each body injects once per FixedUpdate
 						bool merged = false;
 						for (auto& pd : _pendingDisturbances) {
 							if (pd.body == rb) {
-								pd.worldX      = centerWorld.x;
-								pd.worldZ      = centerWorld.z;
-								pd.radius      = (std::max)(pd.radius, distRadius);
-								pd.heightDelta = (std::max)(-0.25f, pd.heightDelta + heightImpulse);
-								pd.splashFoam  = (std::max)(pd.splashFoam, splash);
+								pd.worldX        = centerWorld.x;
+								pd.worldZ        = centerWorld.z;
+								pd.radius        = (std::max)(pd.radius, distRadius);
+								pd.heightDelta   = (std::max)(-0.25f, pd.heightDelta + heightImpulse);
+								pd.splashFoam    = (std::max)(pd.splashFoam, splash);
+								pd.velDeltaX     = std::clamp(pd.velDeltaX + velImpulseX, -2.0f, 2.0f);
+								pd.velDeltaZ     = std::clamp(pd.velDeltaZ + velImpulseZ, -2.0f, 2.0f);
+								pd.radialOutflow = std::clamp(pd.radialOutflow + radialImpulse, 0.0f, 1.5f);
 								merged = true;
 								break;
 							}
@@ -1018,7 +1374,10 @@ void WaterField::StepFluidBuoyancySubStep(float subDt, const std::vector<RigidBo
 								centerWorld.z,
 								distRadius,
 								(std::max)(-0.25f, heightImpulse),
-								splash
+								splash,
+								std::clamp(velImpulseX, -2.0f, 2.0f),
+								std::clamp(velImpulseZ, -2.0f, 2.0f),
+								std::clamp(radialImpulse, 0.0f, 1.5f)
 							});
 						}
 					}
@@ -1036,7 +1395,7 @@ void WaterField::StepFluidWaveGrid(float dt) {
 
 	if (_enableFluidWaveSim) {
 		for (const auto& d : _pendingDisturbances) {
-			InjectFluidDisturbanceWorldXZ(d.worldX, d.worldZ, d.radius, d.heightDelta, d.splashFoam);
+			InjectFluidDisturbanceWorldXZ(d.worldX, d.worldZ, d.radius, d.heightDelta, d.splashFoam, d.velDeltaX, d.velDeltaZ, d.radialOutflow);
 		}
 		StepShallowWaterGrid(dt);
 	}
@@ -1181,6 +1540,10 @@ void WaterField::ShowUI() {
 		_foamStrength          = 0.45f;
 		_shoreFadeDistance     = 0.22f;
 		_shoreFoamWidth        = 0.45f;
+		_riverCurrentSpeed     = 0.0f;
+		_underwaterCurrentScale = 0.65f;
+		_waveDriftStrength     = 0.15f;
+		_flowTurbulence        = 0.08f;
 	}
 	ImGui::SameLine();
 	if (ImGui::SmallButton("Ocean Waves")) {
@@ -1205,6 +1568,10 @@ void WaterField::ShowUI() {
 		_foamStrength          = 0.88f;
 		_shoreFadeDistance     = 0.30f;
 		_shoreFoamWidth        = 0.85f;
+		_riverCurrentSpeed     = 0.40f;
+		_underwaterCurrentScale = 0.45f;
+		_waveDriftStrength     = 0.65f;
+		_flowTurbulence        = 0.20f;
 	}
 	ImGui::SameLine();
 	if (ImGui::SmallButton("Tropical Lagoon")) {
@@ -1229,6 +1596,10 @@ void WaterField::ShowUI() {
 		_foamStrength          = 0.75f;
 		_shoreFadeDistance     = 0.35f;
 		_shoreFoamWidth        = 0.75f;
+		_riverCurrentSpeed     = 0.15f;
+		_underwaterCurrentScale = 0.60f;
+		_waveDriftStrength     = 0.30f;
+		_flowTurbulence        = 0.12f;
 	}
 	if (ImGui::SmallButton("Flowing River")) {
 		_waveMode              = static_cast<int>(WaveMode::DirectionalRiver);
@@ -1252,6 +1623,11 @@ void WaterField::ShowUI() {
 		_foamStrength          = 0.82f;
 		_shoreFadeDistance     = 0.20f;
 		_shoreFoamWidth        = 0.60f;
+		_riverCurrentSpeed     = 2.20f;
+		_underwaterCurrentScale = 0.80f;
+		_waveDriftStrength     = 0.55f;
+		_currentTorqueScale    = 0.75f;
+		_flowTurbulence        = 0.22f;
 	}
 	ImGui::SameLine();
 	if (ImGui::SmallButton("Oasis / Pond Ripples")) {
@@ -1276,6 +1652,10 @@ void WaterField::ShowUI() {
 		_foamStrength          = 0.60f;
 		_shoreFadeDistance     = 0.25f;
 		_shoreFoamWidth        = 0.50f;
+		_riverCurrentSpeed     = 0.0f;
+		_underwaterCurrentScale = 0.35f;
+		_waveDriftStrength     = 0.45f;
+		_flowTurbulence        = 0.05f;
 	}
 
 	ImGui::Separator();
@@ -1360,7 +1740,19 @@ void WaterField::ShowUI() {
 		ImGui::SliderFloat("Water Linear Drag", &_fluidDragCoefficient, 0.0f, 12.0f, "%.2f");
 		ImGui::SliderFloat("Water Angular Drag", &_fluidAngularDrag, 0.0f, 10.0f, "%.2f");
 		ImGui::SliderFloat("Multi-Point Wave Slope Torque", &_buoyancyTorqueScale, 0.0f, 3.0f, "%.2f");
+
+		ImGui::Spacing();
+		ImGui::TextColored(ImVec4(0.45f, 0.92f, 1.0f, 1.0f), "Horizontal Flow / River Current (Surface & Underwater):");
 		ImGui::SliderFloat("River / Wind Current Speed (m/s)", &_riverCurrentSpeed, 0.0f, 15.0f, "%.2f m/s");
+		ImGui::SliderFloat("Flow Direction (Synced with Wind)", &_windDirectionDeg, -180.0f, 180.0f, "%.1f deg");
+		if (ImGui::SmallButton("Reverse Flow (+180 deg)")) {
+			_windDirectionDeg += 180.0f;
+			if (_windDirectionDeg > 180.0f) _windDirectionDeg -= 360.0f;
+		}
+		ImGui::SliderFloat("Underwater Current Retention", &_underwaterCurrentScale, 0.0f, 1.0f, "%.2f");
+		ImGui::SliderFloat("Wave Surface Drift Strength", &_waveDriftStrength, 0.0f, 3.0f, "%.2f");
+		ImGui::SliderFloat("Flow Rolling / Yaw Torque", &_currentTorqueScale, 0.0f, 3.0f, "%.2f");
+		ImGui::SliderFloat("Flow Turbulence / Eddy", &_flowTurbulence, 0.0f, 2.0f, "%.2f");
 
 		ImGui::Spacing();
 		ImGui::Checkbox("Enable 2D Shallow-Water Wave Sim (Two-Way Coupling)", &_enableFluidWaveSim);
@@ -1370,10 +1762,12 @@ void WaterField::ShowUI() {
 			ImGui::SliderFloat("Fluid Wave Damping", &_fluidWaveDamping, 0.1f, 6.0f, "%.2f");
 			ImGui::SliderFloat("RigidBody -> Wave Splash Coupling", &_fluidInteractionStrength, 0.0f, 4.0f, "%.2f");
 			ImGui::SliderFloat("Max Sim Wave Height", &_fluidMaxWaveHeight, 0.05f, 2.5f, "%.2f m");
+			ImGui::SliderFloat("2D Wave Horizontal Push Strength", &_fluidWaveFlowStrength, 0.0f, 3.0f, "%.2f");
+			ImGui::Checkbox("Advect Ripples & Foam by River Current", &_advectFluidWavesByCurrent);
 
 			if (ImGui::SmallButton("Trigger Test Wave Splash at Center")) {
 				KTVECTOR3 cPos = _owner ? _owner->GetWorldPosition() : KTVECTOR3(0.0f, 0.0f, 0.0f);
-				InjectFluidDisturbanceWorldXZ(cPos.x, cPos.z, (std::max)(0.45f, _width * 0.06f), -0.35f, 0.90f);
+				InjectFluidDisturbanceWorldXZ(cPos.x, cPos.z, (std::max)(0.65f, _width * 0.08f), -0.35f, 0.90f, 0.0f, 0.0f, 0.85f);
 			}
 			ImGui::SameLine();
 			if (ImGui::SmallButton("Clear Fluid Waves")) {

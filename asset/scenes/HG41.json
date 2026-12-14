@@ -1263,11 +1263,17 @@
                                                 "FluidAngularDrag": 1.7999999523162842,
                                                 "BuoyancyTorqueScale": 0.8500000238418579,
                                                 "RiverCurrentSpeed": 0.0,
+                                                "UnderwaterCurrentScale": 0.75,
+                                                "WaveDriftStrength": 0.3499999940395355,
+                                                "CurrentTorqueScale": 0.6499999761581421,
+                                                "FlowTurbulence": 0.15000000596046449,
                                                 "EnableFluidWaveSim": true,
                                                 "FluidWaveSpeed": 2.799999952316284,
                                                 "FluidWaveDamping": 1.25,
                                                 "FluidInteractionStrength": 1.0,
-                                                "FluidMaxWaveHeight": 0.6499999761581421
+                                                "FluidMaxWaveHeight": 0.6499999761581421,
+                                                "FluidWaveFlowStrength": 1.0,
+                                                "AdvectFluidWavesByCurrent": true
                                             }
                                         }
                                     }
@@ -1288,7 +1294,7 @@
                                 "Transform": {
                                     "Position": {
                                         "x": 0.8853821754455566,
-                                        "y": 4.937682628631592,
+                                        "y": 5.0,
                                         "z": -3.5613784790039064
                                     },
                                     "Scale": {
@@ -1424,6 +1430,161 @@
                                                 "BuoyancyScale": 1.2000000476837159,
                                                 "TargetSubmergeDepth": 0.0,
                                                 "WaterDragScale": 1.0
+                                            }
+                                        }
+                                    }
+                                ],
+                                "ParentID": -1
+                            }
+                        }
+                    },
+                    {
+                        "polymorphic_id": 12,
+                        "ptr_wrapper": {
+                            "id": 2147483691,
+                            "data": {
+                                "ID": 15,
+                                "Name": "Sphere(2)",
+                                "Active": true,
+                                "ExecuteInEditor": false,
+                                "Transform": {
+                                    "Position": {
+                                        "x": 0.753839910030365,
+                                        "y": 5.911803722381592,
+                                        "z": -3.493272304534912
+                                    },
+                                    "Scale": {
+                                        "x": 0.15000000596046449,
+                                        "y": 0.15000000596046449,
+                                        "z": 0.15000000596046449
+                                    },
+                                    "Rotation": {
+                                        "x": 0.0,
+                                        "y": 0.0,
+                                        "z": -0.0
+                                    },
+                                    "Quaternion": {
+                                        "x": -0.0,
+                                        "y": 0.0,
+                                        "z": -0.0,
+                                        "w": 1.0
+                                    }
+                                },
+                                "Components": [
+                                    {
+                                        "polymorphic_id": 3,
+                                        "ptr_wrapper": {
+                                            "id": 2147483692,
+                                            "data": {
+                                                "value0": {
+                                                    "Active": true,
+                                                    "ExecuteInEditor": false
+                                                },
+                                                "VertexShaderID": "DirectionalLight",
+                                                "VertexLayoutID": "DirectionalLight",
+                                                "PixelShaderID": "DirectionalLight",
+                                                "BaseColor": {
+                                                    "x": 1.0,
+                                                    "y": 1.0,
+                                                    "z": 1.0,
+                                                    "w": 1.0
+                                                },
+                                                "EmissionColor": {
+                                                    "x": 0.0,
+                                                    "y": 0.0,
+                                                    "z": 0.0,
+                                                    "w": 0.0
+                                                },
+                                                "Metallic": 0.0,
+                                                "Specular": 0.5,
+                                                "Roughness": 0.5,
+                                                "NormalWeight": 1.0,
+                                                "ShadingModelID": 0,
+                                                "FlipU": false,
+                                                "FlipV": false,
+                                                "TexturePath": "",
+                                                "NormalMapPath": "",
+                                                "MetallicMapPath": "",
+                                                "RoughnessMapPath": "",
+                                                "ARMMapPath": "",
+                                                "MappingMode": 0,
+                                                "UVTilingX": 1.0,
+                                                "UVTilingY": 1.0,
+                                                "UVOffsetX": 0.0,
+                                                "UVOffsetY": 0.0,
+                                                "UVWrapMode": 0,
+                                                "UVScaleMode": 0,
+                                                "ProcScale3D": 1.0,
+                                                "ProcSeed": 1337
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "polymorphic_id": 13,
+                                        "ptr_wrapper": {
+                                            "id": 2147483693,
+                                            "data": {
+                                                "value0": {
+                                                    "Active": true,
+                                                    "ExecuteInEditor": false
+                                                },
+                                                "Radius": 0.5,
+                                                "StackCount": 16,
+                                                "SliceCount": 16
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "polymorphic_id": 17,
+                                        "ptr_wrapper": {
+                                            "id": 2147483694,
+                                            "data": {
+                                                "value0": {
+                                                    "Active": true,
+                                                    "ExecuteInEditor": false
+                                                },
+                                                "Mass": 20.0,
+                                                "UseGravity": true,
+                                                "GravityScale": 1.0,
+                                                "IsKinematic": false,
+                                                "Restitution": 0.0,
+                                                "StaticFriction": 0.6000000238418579,
+                                                "DynamicFriction": 0.4000000059604645,
+                                                "LinearDamping": 0.9900000095367432,
+                                                "AngularDamping": 0.9800000190734863,
+                                                "Velocity": {
+                                                    "x": 0.0,
+                                                    "y": 0.0,
+                                                    "z": 0.0
+                                                },
+                                                "AngularVelocity": {
+                                                    "x": 0.0,
+                                                    "y": 0.0,
+                                                    "z": 0.0
+                                                },
+                                                "BuoyancyScale": 1.25,
+                                                "TargetSubmergeDepth": 0.0,
+                                                "WaterDragScale": 1.0
+                                            }
+                                        }
+                                    },
+                                    {
+                                        "polymorphic_id": 14,
+                                        "ptr_wrapper": {
+                                            "id": 2147483695,
+                                            "data": {
+                                                "value0": {
+                                                    "value0": {
+                                                        "Active": true,
+                                                        "ExecuteInEditor": true
+                                                    },
+                                                    "Center": {
+                                                        "x": 0.0,
+                                                        "y": 0.0,
+                                                        "z": 0.0
+                                                    }
+                                                },
+                                                "Radius": 0.07500000298023224
                                             }
                                         }
                                     }
