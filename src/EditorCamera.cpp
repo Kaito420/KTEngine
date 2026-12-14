@@ -2,6 +2,7 @@
 #include "Input.h"
 #include "Renderer.h"
 #include "Manager.h"
+#include <algorithm>
 
 using namespace DirectX;
 
@@ -13,7 +14,35 @@ EditorCamera::EditorCamera() {
 EditorCamera::~EditorCamera() {}
 
 void EditorCamera::Update() {
-	// Calculate rotation matrices
+	const auto cursorPos = Input::GetMousePosition();
+	const bool sceneHovered = Input::IsSceneViewHovered();
+	const bool rightDown = Input::IsMouseButtonDown(Input::MouseButton::Right);
+	const bool middleDown = Input::IsMouseButtonDown(Input::MouseButton::Middle);
+
+	// Right-click drag: Orbit / Look rotation (capture anchor on press frame; apply cursor delta only while dragging)
+	if (!rightDown) {
+		_isRotating = false;
+	}
+	else if (!_isRotating) {
+		if (Input::IsMouseButtonPressed(Input::MouseButton::Right) && sceneHovered) {
+			_isRotating = true;
+			_lastRotateCursorX = cursorPos.first;
+			_lastRotateCursorY = cursorPos.second;
+		}
+	}
+	else {
+		float dx = std::clamp(static_cast<float>(cursorPos.first - _lastRotateCursorX), -200.0f, 200.0f);
+		float dy = std::clamp(static_cast<float>(cursorPos.second - _lastRotateCursorY), -200.0f, 200.0f);
+		_lastRotateCursorX = cursorPos.first;
+		_lastRotateCursorY = cursorPos.second;
+
+		_rotation.y += dx * 0.01f;
+		_rotation.x += dy * 0.01f;
+		const float maxPitch = XMConvertToRadians(89.0f);
+		_rotation.x = std::clamp(_rotation.x, -maxPitch, maxPitch);
+	}
+
+	// Calculate rotation matrices (using updated rotation)
 	XMMATRIX rotY = XMMatrixRotationY(_rotation.y);
 	XMMATRIX rotX = XMMatrixRotationX(_rotation.x);
 	XMMATRIX rotZ = XMMatrixRotationZ(_rotation.z);
@@ -28,26 +57,37 @@ void EditorCamera::Update() {
 	XMStoreFloat3(&rightTemp, rightVec);
 	XMStoreFloat3(&upTemp, upVec);
 
-	// Handle Input
-	if (Input::IsMouseButtonDown(Input::MouseButton::Right) && Input::IsSceneViewHovered()) {
-		_rotation.y += (float)Input::GetMouseDelta().first * 0.01f;
-		_rotation.x += (float)Input::GetMouseDelta().second * 0.01f;
+	// Middle-click drag: Camera pan (capture anchor on press frame; apply cursor delta only while dragging)
+	if (!middleDown) {
+		_isPanning = false;
+	}
+	else if (!_isPanning) {
+		if (Input::IsMouseButtonPressed(Input::MouseButton::Middle) && sceneHovered) {
+			_isPanning = true;
+			_lastPanCursorX = cursorPos.first;
+			_lastPanCursorY = cursorPos.second;
+		}
+	}
+	else {
+		float dx = std::clamp(static_cast<float>(cursorPos.first - _lastPanCursorX), -200.0f, 200.0f);
+		float dy = std::clamp(static_cast<float>(cursorPos.second - _lastPanCursorY), -200.0f, 200.0f);
+		_lastPanCursorX = cursorPos.first;
+		_lastPanCursorY = cursorPos.second;
+
+		_position.x += upTemp.x * dy * 0.05f;
+		_position.y += upTemp.y * dy * 0.05f;
+		_position.z += upTemp.z * dy * 0.05f;
+
+		_position.x -= rightTemp.x * dx * 0.05f;
+		_position.y -= rightTemp.y * dx * 0.05f;
+		_position.z -= rightTemp.z * dx * 0.05f;
 	}
 
-	if (Input::IsMouseButtonDown(Input::MouseButton::Middle) && Input::IsSceneViewHovered()) {
-		_position.x += upTemp.x * (float)Input::GetMouseDelta().second * 0.05f;
-		_position.y += upTemp.y * (float)Input::GetMouseDelta().second * 0.05f;
-		_position.z += upTemp.z * (float)Input::GetMouseDelta().second * 0.05f;
-
-		_position.x -= rightTemp.x * (float)Input::GetMouseDelta().first * 0.05f;
-		_position.y -= rightTemp.y * (float)Input::GetMouseDelta().first * 0.05f;
-		_position.z -= rightTemp.z * (float)Input::GetMouseDelta().first * 0.05f;
-	}
-
-	if (Input::GetMouseWheelDelta() != 0 && Input::IsSceneViewHovered()) {
-		_position.x += frontTemp.x * (float)Input::GetMouseWheelDelta() * 0.003f;
-		_position.y += frontTemp.y * (float)Input::GetMouseWheelDelta() * 0.003f;
-		_position.z += frontTemp.z * (float)Input::GetMouseWheelDelta() * 0.003f;
+	if (Input::GetMouseWheelDelta() != 0 && sceneHovered) {
+		float wheel = std::clamp(static_cast<float>(Input::GetMouseWheelDelta()), -2400.0f, 2400.0f);
+		_position.x += frontTemp.x * wheel * 0.003f;
+		_position.y += frontTemp.y * wheel * 0.003f;
+		_position.z += frontTemp.z * wheel * 0.003f;
 	}
 
 	XMVECTOR position = XMVectorSet(_position.x, _position.y, _position.z, 1.0f);

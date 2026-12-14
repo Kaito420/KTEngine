@@ -41,6 +41,7 @@ LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
     case WM_ACTIVATEAPP:
         HotReloadManager::OnWindowActivate(wParam != 0);
+        Input::OnWindowFocusChanged(wParam != 0);
         break;
 
     case WM_INPUT:

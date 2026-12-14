@@ -34,6 +34,7 @@ namespace Input {
 	void Finalize();
 
 	void ProcessRawInput(LPARAM lParam);
+	void OnWindowFocusChanged(bool active);
 
 	bool IsKeyDown(UINT key);
 	bool IsKeyPressed(UINT key);

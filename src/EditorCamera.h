@@ -12,6 +12,13 @@ private:
 	DirectX::XMFLOAT3 _rotation = { 0.0f, 0.0f, 0.0f };
 	float _distance = 100.0f;
 
+	bool _isRotating = false;
+	bool _isPanning = false;
+	long _lastRotateCursorX = 0;
+	long _lastRotateCursorY = 0;
+	long _lastPanCursorX = 0;
+	long _lastPanCursorY = 0;
+
 public:
 	EditorCamera();
 	~EditorCamera();
